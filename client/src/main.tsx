@@ -9,6 +9,21 @@ if (!window.location.hash) {
   window.location.hash = "#/";
 }
 
+// ── Canonical host redirect ──────────────────────────────────────────────────
+// Browser data is stored per web address, so opening the dashboard at an old
+// address (the .netlify.app or railway.app URL, or www.) shows a stale or
+// empty copy of the data. Redirect every alternate address to the one true
+// home so there is only ever ONE copy of the data. Local development and the
+// sandbox preview are unaffected.
+try {
+  const CANONICAL_HOST = 'twforesite.com';
+  const h = window.location.hostname;
+  const isLocal = h === 'localhost' || h === '127.0.0.1' || h.endsWith('.local');
+  if (!isLocal && h !== CANONICAL_HOST) {
+    window.location.replace(`https://${CANONICAL_HOST}/${window.location.hash || '#/'}`);
+  }
+} catch { /* best-effort */ }
+
 // ── Data-safety guard ─────────────────────────────────────────────────────────
 // Older builds shipped one-time "migrations" that DELETED all localStorage keys
 // and the IndexedDB database to force fresh seed data. That erased the user's
@@ -75,3 +90,4 @@ try { startAutoSnapshot(); } catch { /* best-effort */ }
 // Daily auto-download — once per day, save a JSON backup to the user's
 // Downloads folder. Off-device safety net.
 try { startAutoDownload(); } catch { /* best-effort */ }
+
