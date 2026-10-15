@@ -438,98 +438,109 @@ function BuildingProfileModal({
     const w = window.open('', '_blank');
     if (!w) return;
     const todayStr = new Date().toISOString().slice(0, 10);
-    const reportDate = new Date().toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const reportDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     const heroPhoto = photos.find(ph => ph.category === 'building' && ph.url) ?? photos.find(ph => ph.url);
     const stages = STRATEGY_STAGES[lease.strategy] ?? [];
     const progress = calcProgress(stages, lease.stage);
     const twLogo = `${window.location.origin}/transwestern-logo-primary.png`;
     const sortedMs = [...milestones].sort((a, b) => a.date < b.date ? -1 : 1);
     const msStatus = (m: Milestone) => {
-      if (m.completed) return ['Completed', '#16A34A'];
-      if (m.date < todayStr) return ['Overdue', '#DC2626'];
+      if (m.completed) return ['Completed', '#1D7A46'];
+      if (m.date < todayStr) return ['Overdue', '#B42318'];
       const days = Math.ceil((new Date(m.date).getTime() - Date.now()) / 86400000);
-      return days <= 14 ? ['At Risk', '#EA580C'] : ['Upcoming', '#2563EB'];
+      return days <= 14 ? ['At Risk', '#B54708'] : ['Upcoming', '#175CD3'];
     };
     const trackBadge = (t?: string) => t
-      ? `<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:9px;background:${t === 'Project Mgmt' ? '#F5EFFB' : '#E1F5EE'};color:${t === 'Project Mgmt' ? '#7A39BB' : '#0F6E56'}">${esc(t)}</span>`
+      ? `<span style="font-size:8.5px;font-weight:700;padding:1px 8px;border-radius:9px;background:${t === 'Project Mgmt' ? '#EEE8F7' : '#E4F2EC'};color:${t === 'Project Mgmt' ? '#6941C6' : '#107A54'}">${esc(t)}</span>`
       : '';
-    const detail = (label: string, value: string) =>
-      `<div><p style="font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em">${label}</p><p style="font-size:13px;font-weight:600;margin-top:1px">${value || '—'}</p></div>`;
+    const suiteVal = String((lease as any).suite || lease.floors || '').replace(/^suite\s*/i, '').trim();
+    const tile = (label: string, value: string) => `
+      <div class="tile">
+        <div class="tick"></div>
+        <p class="tlabel">${label}</p>
+        <p class="tvalue">${value || '—'}</p>
+      </div>`;
     const html = `<!DOCTYPE html><html><head><title>${esc(lease.tenant)} — Building Report</title>
       <style>
         * { margin:0; padding:0; box-sizing:border-box; }
-        @page { size: letter portrait; margin: 14mm; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color:#1a1a1a; padding:32px; }
-        .tw-print-logo { display:none; }
-        @media print {
-          body { padding:0; padding-top:34px; }
-          .tw-print-logo { display:block; position:fixed; top:0; right:0; height:26px; z-index:999; }
-          .card { page-break-inside: avoid; }
-        }
+        /* margin:0 on @page removes the browser's own print header/footer
+           (date, title, about:blank, page numbers). Our padding replaces it. */
+        @page { size: letter portrait; margin: 0; }
+        html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; color:#1D243D; background:#FAF8F5; padding: 0.55in 0.6in 0.7in; }
+        .serif { font-family: 'Austin News Deck Roman', Georgia, 'Times New Roman', serif; }
+        .eyebrow { color:#398BE4; font-weight:700; font-size:10.5px; letter-spacing:.14em; }
+        h1 { font-size:27px; font-weight:400; margin-top:3px; }
+        .addr { font-size:11px; color:#6A8091; margin-top:3px; }
+        .rule { height:2.5px; background:#398BE4; margin:14px 0 16px; border-radius:2px; }
+        .hero { width:100%; max-height:300px; object-fit:cover; border-radius:10px; border:1px solid #E4DCCA; }
+        .cap { font-size:9px; color:#6A8091; margin:4px 0 0; }
+        .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:16px; }
+        .tile { background:#fff; border:1px solid #E4DCCA; border-radius:8px; padding:9px 11px; page-break-inside:avoid; }
+        .tick { width:22px; height:3px; background:#398BE4; border-radius:2px; margin-bottom:6px; }
+        .tlabel { font-size:8px; font-weight:700; color:#6A8091; letter-spacing:.08em; text-transform:uppercase; }
+        .tvalue { font-size:12.5px; font-weight:600; margin-top:2px; word-break:break-word; }
+        h2.sec { font-size:16px; font-weight:400; margin:22px 0 2px; }
+        .secrule { height:2px; background:#398BE4; width:100%; margin:4px 0 10px; border-radius:2px; }
+        table { width:100%; border-collapse:collapse; font-size:10.5px; }
+        thead th { background:#1D243D; color:#fff; text-align:left; font-size:9.5px; padding:6px 9px; }
+        thead th:first-child { border-radius:5px 0 0 0; } thead th:last-child { border-radius:0 5px 0 0; }
+        tbody td { padding:6px 9px; border-bottom:1px solid #E4DCCA; }
+        tbody tr:nth-child(even) { background:#F1EEE6; }
+        .note { background:#fff; border:1px solid #E4DCCA; border-left:3px solid #398BE4; border-radius:6px; padding:8px 11px; margin-bottom:7px; page-break-inside:avoid; }
+        .nmeta { font-size:9px; color:#6A8091; margin-bottom:3px; }
+        .ntext { font-size:11px; line-height:1.55; }
+        .hdr { display:flex; justify-content:space-between; align-items:flex-start; }
+        .hdr img { height:26px; }
+        .pfoot { position:fixed; bottom:0.22in; left:0.6in; right:0.6in; display:flex; justify-content:space-between; font-size:8px; color:#6A8091; }
+        .status-pill { display:inline-block; font-size:9px; font-weight:700; color:#fff; background:#398BE4; padding:2px 10px; border-radius:10px; margin-left:8px; vertical-align:middle; }
       </style></head><body>
-      <img class="tw-print-logo" src="${twLogo}" alt="Transwestern" />
-      <div style="border-bottom:2px solid #2563eb;padding-bottom:14px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div style="display:flex;align-items:center;gap:12px">
-          ${clientLogo ? `<img src="${clientLogo}" alt="" style="height:34px;max-width:150px;object-fit:contain" />` : ''}
-          <div>
-            <p style="font-size:20px;font-weight:700">${esc(lease.tenant)} — ${esc(lease.property)}</p>
-            <p style="font-size:12px;color:#6b7280">${esc(lease.address || '')}</p>
-          </div>
+      <div class="pfoot"><span>Transwestern  |  Building Report  |  Confidential</span><span>${reportDate}</span></div>
+      <div class="hdr">
+        <div>
+          <p class="eyebrow">BUILDING REPORT</p>
+          <h1 class="serif">${esc(lease.tenant)}<span class="status-pill">${esc(lease.status)}</span></h1>
+          <p class="addr">${esc(lease.property)}${lease.address ? ' · ' + esc(lease.address) : ''}</p>
         </div>
-        <div style="text-align:right">
-          <p style="font-size:13px;font-weight:700">Building Report</p>
-          <p style="font-size:11px;color:#6b7280">${reportDate}</p>
-        </div>
+        <img src="${twLogo}" alt="Transwestern" />
       </div>
-      ${heroPhoto ? `<div class="card" style="margin-bottom:18px"><img src="${heroPhoto.url}" alt="${esc(heroPhoto.label)}" style="width:100%;max-height:340px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb" /><p style="font-size:10px;color:#6b7280;margin-top:4px">${esc(heroPhoto.label)}</p></div>` : ''}
-      <div class="card" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin-bottom:18px;background:#f9fafb">
-        ${detail('Status', esc(lease.status))}
-        ${detail('Strategy', esc(lease.strategy))}
-        ${detail('Stage', esc(lease.stage))}
-        ${detail('Progress', progress + '%')}
-        ${detail('Square Feet', lease.sqft ? lease.sqft.toLocaleString() : '—')}
-        ${detail('Lease Start', lease.leaseStart ? fmtDateShort(lease.leaseStart) : '—')}
-        ${detail('Lease Expiration', fmtDateShort(lease.leaseEnd))}
-        ${detail('Client Lead', esc(lease.clientLead))}
-        ${detail('Market', esc(lease.market || '—'))}
-        ${detail('Submarket', esc(lease.submarket || '—'))}
-        ${detail('Floors', esc((lease as any).floors || '—'))}
-        ${detail('Broker', esc((lease as any).broker || '—'))}
+      <div class="rule"></div>
+      ${heroPhoto ? `<img class="hero" src="${heroPhoto.url}" alt="${esc(heroPhoto.label)}" /><p class="cap">${esc(heroPhoto.label)}</p>` : ''}
+      <div class="tiles">
+        ${tile('Strategy', esc(lease.strategy))}
+        ${tile('Stage', esc(lease.stage))}
+        ${tile('Progress', progress + '%')}
+        ${tile('Size', `${(Number(lease.sqft) || 0).toLocaleString('en-US')} RSF`)}
+        ${tile('Rent PSF', `$${(Number(lease.rentPSF) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/RSF`)}
+        ${tile('Annual Rent', `$${(Number(lease.totalRent) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`)}
+        ${tile('Lease Start', lease.leaseStart ? fmtDateShort(lease.leaseStart) : '—')}
+        ${tile('Lease Expiration', fmtDateShort(lease.leaseEnd))}
+        ${tile('Suite', suiteVal ? 'Suite ' + esc(suiteVal) : '—')}
+        ${tile('Client Lead', esc(lease.clientLead))}
+        ${tile('Market', esc(lease.market || ''))}
+        ${tile('Landlord', esc((lease as any).landlordName || ''))}
       </div>
-      <div class="card" style="margin-bottom:18px">
-        <p style="font-size:13px;font-weight:700;border-bottom:2px solid #2563eb;padding-bottom:6px;margin-bottom:10px">Milestones (${sortedMs.length})</p>
-        ${sortedMs.length === 0 ? '<p style="font-size:12px;color:#6b7280">No milestones logged.</p>' : `
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
-          <thead><tr style="text-align:left;color:#6b7280;font-size:10px;text-transform:uppercase;letter-spacing:0.04em">
-            <th style="padding:4px 8px 6px 0;border-bottom:1px solid #e5e7eb">Milestone</th>
-            <th style="padding:4px 8px 6px 0;border-bottom:1px solid #e5e7eb;width:110px">Date</th>
-            <th style="padding:4px 0 6px 0;border-bottom:1px solid #e5e7eb;width:90px">Status</th>
-          </tr></thead>
-          <tbody>${sortedMs.map(m => {
-            const [label, color] = msStatus(m);
-            return `<tr>
-              <td style="padding:6px 8px 6px 0;border-bottom:1px solid #f3f4f6">${esc(m.label)}</td>
-              <td style="padding:6px 8px 6px 0;border-bottom:1px solid #f3f4f6;white-space:nowrap">${fmtDateShort(m.date)}</td>
-              <td style="padding:6px 0;border-bottom:1px solid #f3f4f6"><span style="font-size:10px;font-weight:600;color:${color}">${label}</span></td>
-            </tr>`;
-          }).join('')}</tbody>
-        </table>`}
-      </div>
-      <div>
-        <p style="font-size:13px;font-weight:700;border-bottom:2px solid #2563eb;padding-bottom:6px;margin-bottom:10px">Notes (${notes.length})</p>
-        ${notes.length === 0 ? '<p style="font-size:12px;color:#6b7280">No notes logged.</p>' : notes.map(n => `
-          <div class="card" style="border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;margin-bottom:8px;background:#f9fafb">
-            <p style="font-size:11px;color:#6b7280;margin-bottom:3px"><strong style="color:#1a1a1a">${esc(n.author)}</strong> · ${fmtDateShort(n.date)} ${trackBadge(n.track)}</p>
-            <p style="font-size:13px;line-height:1.55">${esc(n.text)}</p>
-          </div>`).join('')}
-      </div>
-      <div style="border-top:1px solid #e5e7eb;padding-top:10px;margin-top:16px;text-align:center">
-        <p style="font-size:10px;color:#6b7280">${esc(lease.tenant)} — ${esc(lease.property)} · Confidential · ${reportDate}</p>
-      </div>
+      <h2 class="sec serif">Milestones (${sortedMs.length})</h2>
+      <div class="secrule"></div>
+      ${sortedMs.length === 0 ? '<p style="font-size:11px;color:#6A8091">No milestones logged.</p>' : `
+      <table>
+        <thead><tr><th>Milestone</th><th style="width:95px">Date</th><th style="width:85px">Status</th></tr></thead>
+        <tbody>${sortedMs.map(m => {
+          const [label, color] = msStatus(m);
+          return `<tr><td>${esc(m.label)}</td><td>${fmtDateShort(m.date)}</td><td style="font-weight:700;color:${color};font-size:9.5px">${label}</td></tr>`;
+        }).join('')}</tbody>
+      </table>`}
+      <h2 class="sec serif">Notes (${notes.length})</h2>
+      <div class="secrule"></div>
+      ${notes.length === 0 ? '<p style="font-size:11px;color:#6A8091">No notes logged.</p>' : notes.map(n => `
+        <div class="note">
+          <p class="nmeta"><strong style="color:#1D243D">${esc(n.author)}</strong> · ${fmtDateShort(n.date)} ${trackBadge(n.track)}</p>
+          <p class="ntext">${esc(n.text)}</p>
+        </div>`).join('')}
       </body></html>`;
     w.document.write(html);
     w.document.close();
-    setTimeout(() => { w.print(); }, 500);
+    setTimeout(() => { w.print(); }, 600);
   };
 
   const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1709,9 +1720,11 @@ function FitBoundsHelper({ positions }: { positions: [number, number][] }) {
 }
 
 type MapViewStyle = 'grey' | 'streets' | 'satellite';
+// All three views use Esri's tile services — the one provider confirmed to
+// render reliably here (CARTO's free basemaps stopped serving in 2026).
 const MAP_TILES: Record<MapViewStyle, { url: string; attribution: string }> = {
-  grey: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', attribution: '&copy; <a href="https://carto.com/">CARTO</a>' },
-  streets: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; OpenStreetMap' },
+  grey: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
+  streets: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
   satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
 };
 // Coordinates can arrive as strings (inline edits, CSV imports) — coerce safely.
@@ -6974,7 +6987,6 @@ const REPORT_FIELD_CATALOG: { key: string; label: string; w: number }[] = [
   { key: 'landlordName', label: 'Landlord', w: 1.4 },
   { key: 'criticalItems', label: 'Critical Items', w: 1.9 },
   { key: 'lastNote', label: 'Last Note', w: 2.4 },
-  { key: 'comment', label: 'Comment', w: 1.2 },
 ];
 
 function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onClose }: {
@@ -6996,7 +7008,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
   const [showLeadPrompt, setShowLeadPrompt] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderName, setBuilderName] = useState('');
-  const [builderCols, setBuilderCols] = useState<string[]>(['logo', 'tenant', 'strategy', 'stage', 'progress', 'leaseEnd', 'sqft', 'lastNote', 'comment']);
+  const [builderCols, setBuilderCols] = useState<string[]>(['logo', 'tenant', 'strategy', 'stage', 'progress', 'leaseEnd', 'sqft', 'lastNote']);
 
   const today = new Date();
   const fmtMoney = (n: number) => `$${(Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -7038,7 +7050,6 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' },
     { key: 'sqft', label: 'SF', w: 0.8, align: 'right' },
     { key: 'lastNote', label: 'Last Note', w: 2.55 },
-    { key: 'comment', label: 'Comment', w: 1.2 },
   ]);
   const PM_COLS = withNum([
     { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
@@ -7049,7 +7060,6 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     { key: 'clientLead', label: 'PM Contact', w: 1.0 },
     { key: 'criticalItems', label: 'Critical Items', w: 1.85 },
     { key: 'lastNote', label: 'Last Note', w: 2.2 },
-    { key: 'comment', label: 'Comment', w: 1.2 },
   ]);
 
   const activeAI = () => leases.filter(l => (l.status === 'Active Initiative' || (l.tracks ?? []).includes('Active Initiative')) && l.strategy !== 'Project Management');
@@ -7134,7 +7144,6 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
       { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' as const },
       { key: 'sqft', label: 'SF', w: 0.78, align: 'right' as const },
       { key: 'lastNote', label: 'Last Note', w: 2.3 },
-      { key: 'comment', label: 'Comment', w: 1.15 },
     ]);
     const list = leases.filter(l => l.clientLead === lead && l.status !== 'Archive');
     return generateTwReport({
