@@ -39,6 +39,7 @@ import { usePersistedState } from '@/lib/usePersistedState';
 import { useIDBPersistedState, useIDBSplitRecordState } from '@/lib/useIDBPersistedState';
 import { compressImageFile } from '@/lib/imageUtils';
 import * as XLSX from 'xlsx';
+import { generateTwReport, type GridSection, type ReportColumn, type StatTile } from '@/lib/twReports';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
@@ -548,6 +549,9 @@ function BuildingProfileModal({
     if (!newPhotoLabel) setNewPhotoLabel(file.name.replace(/\.[^.]+$/, ''));
   };
   const [editOpen, setEditOpen] = useState(false);
+  // Detail sections are collapsed by default (Oct 2026 spec) — expand on demand.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const toggleSection = (k: string) => setOpenSections(prev => ({ ...prev, [k]: !prev[k] }));
   const [newMilestoneLabel, setNewMilestoneLabel] = useState('');
   const [newMilestoneDate, setNewMilestoneDate]   = useState('');
   const [newMilestoneCompleted, setNewMilestoneCompleted] = useState(false);
@@ -758,183 +762,183 @@ function BuildingProfileModal({
             </Button>
           </div>
 
-          {/* Edit panel (inline toggle) */}
-          {editOpen && (
-            <div className="bg-muted/30 rounded-lg p-4 border border-border">
-              {/* Property Details — free-text fields */}
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-2 font-semibold">Property Details</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Tenant</label>
-                    <Input value={lease.tenant} onChange={e => onUpdate({ ...lease, tenant: e.target.value })} className="h-8 text-xs" data-testid="edit-tenant" />
+          {/* ─── Detail sections — each collapsed by default (Oct 2026 spec) ─── */}
+          <div className="space-y-2">
+            {([
+              { key: 'prop', title: 'Property Details' },
+              { key: 'leaseD', title: 'Lease Details' },
+              { key: 'locref', title: 'Location & References' },
+              { key: 'other', title: 'All Other Fields' },
+            ] as const).map(sec => (
+              <div key={sec.key} className="border border-border rounded-lg overflow-hidden">
+                <button type="button" onClick={() => toggleSection(sec.key)}
+                  className="w-full flex items-center gap-2 px-3 py-2 bg-muted/30 hover:bg-muted/50 transition-colors text-left"
+                  data-testid={`section-toggle-${sec.key}`}>
+                  {openSections[sec.key] ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />}
+                  <span className="text-xs font-semibold">{sec.title}</span>
+                </button>
+                {openSections[sec.key] && (
+                  <div className="p-3 bg-card">
+                    {sec.key === 'prop' && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Property Name</label>
+                          <Input value={lease.property} onChange={e => onUpdate({ ...lease, property: e.target.value })} className="h-8 text-xs" data-testid="edit-property" />
+                        </div>
+                        <div className="col-span-2 sm:col-span-2">
+                          <label className="text-xs text-muted-foreground mb-1 block">Address</label>
+                          <Input value={lease.address || ''} onChange={e => onUpdate({ ...lease, address: e.target.value })} className="h-8 text-xs" data-testid="edit-address" />
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Market</label>
+                          <Input value={lease.market || ''} onChange={e => onUpdate({ ...lease, market: e.target.value })} className="h-8 text-xs" data-testid="edit-market" />
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Submarket</label>
+                          <Input value={lease.submarket || ''} onChange={e => onUpdate({ ...lease, submarket: e.target.value })} className="h-8 text-xs" data-testid="edit-submarket" />
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Broker</label>
+                          <Input value={lease.broker || ''} onChange={e => onUpdate({ ...lease, broker: e.target.value })} className="h-8 text-xs" data-testid="edit-broker" />
+                        </div>
+                      </div>
+                    )}
+                    {sec.key === 'leaseD' && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {([
+                          ['Division', 'division', 'text'],
+                          ['Manager', 'manager', 'text'],
+                          ['Suite', 'suite', 'text'],
+                          ['Rent Type', 'rentType', 'text'],
+                          ['Base Rent (Monthly)', 'baseRent', 'text'],
+                          ['Renewal Action Date', 'renewalActionDate', 'date'],
+                        ] as const).map(([label, field, kind]) => (
+                          <div key={field}>
+                            <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
+                            <Input type={kind} value={String((lease as any)[field] ?? '')}
+                              onChange={e => onUpdate({ ...(lease as any), [field]: e.target.value } as LeaseRecord)}
+                              className={kind === 'date' ? 'h-8 text-xs tabular-nums' : 'h-8 text-xs'}
+                              data-testid={`edit-${field}`} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {sec.key === 'locref' && (
+                      <>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Record ID</label>
+                            <Input type="text" placeholder="e.g. LF-2024-001" value={(lease as any).recordId ?? ''}
+                              onChange={e => onUpdate({ ...lease, recordId: e.target.value } as any)} className="h-8 text-xs" data-testid="edit-record-id" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">CoStar ID</label>
+                            <Input type="text" placeholder="e.g. 8001373" value={(lease as any).costarId ?? ''}
+                              onChange={e => onUpdate({ ...lease, costarId: e.target.value } as any)} className="h-8 text-xs" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Latitude</label>
+                            <Input type="number" step="0.000001" placeholder="e.g. 33.7573" value={(lease as any).lat ?? ''}
+                              onChange={e => {
+                                const raw = e.target.value;
+                                const num = raw === '' ? undefined : Number(raw);
+                                onUpdate({ ...lease, lat: Number.isFinite(num as number) ? (num as number) : undefined } as any);
+                              }} className="h-8 text-xs tabular-nums" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Longitude</label>
+                            <Input type="number" step="0.000001" placeholder="e.g. -84.3862" value={(lease as any).lng ?? ''}
+                              onChange={e => {
+                                const raw = e.target.value;
+                                const num = raw === '' ? undefined : Number(raw);
+                                onUpdate({ ...lease, lng: Number.isFinite(num as number) ? (num as number) : undefined } as any);
+                              }} className="h-8 text-xs tabular-nums" />
+                          </div>
+                        </div>
+                        {toCoord((lease as any).lat) != null && toCoord((lease as any).lng) != null && (
+                          <p className="text-[10px] text-muted-foreground mt-2">
+                            ✓ Plotted on map at {Number(toCoord((lease as any).lat)).toFixed(4)}, {Number(toCoord((lease as any).lng)).toFixed(4)}
+                          </p>
+                        )}
+                      </>
+                    )}
+                    {sec.key === 'other' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Tenant</label>
+                            <Input value={lease.tenant} onChange={e => onUpdate({ ...lease, tenant: e.target.value })} className="h-8 text-xs" data-testid="edit-tenant" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Lease Start</label>
+                            <Input type="date" value={lease.leaseStart || ''} onChange={e => onUpdate({ ...lease, leaseStart: e.target.value })} className="h-8 text-xs tabular-nums" data-testid="edit-lease-start" />
+                          </div>
+                          {([
+                            ['Next Option End Date', 'nextOptionEnd', 'date'],
+                            ['Termination Action Date', 'terminationActionDate', 'date'],
+                            ['Landlord Name', 'landlordName', 'text'],
+                            ['Landlord Cell', 'landlordCell', 'text'],
+                          ] as const).map(([label, field, kind]) => (
+                            <div key={field}>
+                              <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
+                              <Input type={kind} value={String((lease as any)[field] ?? '')}
+                                onChange={e => onUpdate({ ...(lease as any), [field]: e.target.value } as LeaseRecord)}
+                                className={kind === 'date' ? 'h-8 text-xs tabular-nums' : 'h-8 text-xs'}
+                                data-testid={`edit-${field}`} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-border">
+                          {[
+                            { label: 'Type',        field: 'type',       options: PROPERTY_TYPES },
+                            { label: 'Client Lead', field: 'clientLead', options: LEADS },
+                            { label: 'Status',      field: 'status',     options: STATUSES },
+                            { label: 'Strategy',    field: 'strategy',   options: STRATEGIES },
+                          ].map(({ label, field, options }) => (
+                            <div key={field}>
+                              <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
+                              <Select value={(lease as any)[field]} onValueChange={v => {
+                                const updated: any = { ...lease, [field]: v };
+                                if (field === 'strategy') {
+                                  const newStages = STRATEGY_STAGES[v] ?? [];
+                                  if (!newStages.includes(updated.stage)) updated.stage = newStages[0] ?? '';
+                                }
+                                onUpdate(updated);
+                              }}>
+                                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                                <SelectContent>{options.map(o => <SelectItem key={o} value={o} className="text-xs">{o}</SelectItem>)}</SelectContent>
+                              </Select>
+                            </div>
+                          ))}
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-1 block">Stage</label>
+                            <Select value={lease.stage} onValueChange={v => onUpdate({ ...lease, stage: v })}>
+                              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                {(STRATEGY_STAGES[lease.strategy] ?? []).map(st => <SelectItem key={st} value={st} className="text-xs">{st}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Restoration / Surrender — Description</label>
+                          <Textarea value={String((lease as any).restoration ?? '')}
+                            onChange={e => onUpdate({ ...(lease as any), restoration: e.target.value } as LeaseRecord)}
+                            className="text-xs min-h-[52px] resize-y" rows={2} data-testid="edit-restoration" />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Property Name</label>
-                    <Input value={lease.property} onChange={e => onUpdate({ ...lease, property: e.target.value })} className="h-8 text-xs" data-testid="edit-property" />
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="text-xs text-muted-foreground mb-1 block">Address</label>
-                    <Input value={lease.address || ''} onChange={e => onUpdate({ ...lease, address: e.target.value })} className="h-8 text-xs" data-testid="edit-address" />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Market</label>
-                    <Input value={lease.market || ''} onChange={e => onUpdate({ ...lease, market: e.target.value })} className="h-8 text-xs" data-testid="edit-market" />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Submarket</label>
-                    <Input value={lease.submarket || ''} onChange={e => onUpdate({ ...lease, submarket: e.target.value })} className="h-8 text-xs" data-testid="edit-submarket" />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Broker</label>
-                    <Input value={lease.broker || ''} onChange={e => onUpdate({ ...lease, broker: e.target.value })} className="h-8 text-xs" data-testid="edit-broker" />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Lease Start</label>
-                    <Input type="date" value={lease.leaseStart || ''} onChange={e => onUpdate({ ...lease, leaseStart: e.target.value })} className="h-8 text-xs tabular-nums" data-testid="edit-lease-start" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Lease & landlord details — columns from the lease-admin export */}
-              <div className="mt-3 pt-3 border-t border-border">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-2 font-semibold">Lease &amp; Landlord Details</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {([
-                    ['Division', 'division', 'text'],
-                    ['Manager', 'manager', 'text'],
-                    ['Suite', 'suite', 'text'],
-                    ['Rent Type', 'rentType', 'text'],
-                    ['Base Rent (Monthly)', 'baseRent', 'text'],
-                    ['Next Option End Date', 'nextOptionEnd', 'date'],
-                    ['Renewal Action Date', 'renewalActionDate', 'date'],
-                    ['Termination Action Date', 'terminationActionDate', 'date'],
-                    ['Landlord Name', 'landlordName', 'text'],
-                    ['Landlord Cell', 'landlordCell', 'text'],
-                  ] as const).map(([label, field, kind]) => (
-                    <div key={field}>
-                      <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
-                      <Input type={kind} value={String((lease as any)[field] ?? '')}
-                        onChange={e => onUpdate({ ...(lease as any), [field]: e.target.value } as LeaseRecord)}
-                        className={kind === 'date' ? 'h-8 text-xs tabular-nums' : 'h-8 text-xs'}
-                        data-testid={`edit-${field}`} />
-                    </div>
-                  ))}
-                  <div className="col-span-2 sm:col-span-3">
-                    <label className="text-xs text-muted-foreground mb-1 block">Restoration / Surrender — Description</label>
-                    <Textarea value={String((lease as any).restoration ?? '')}
-                      onChange={e => onUpdate({ ...(lease as any), restoration: e.target.value } as LeaseRecord)}
-                      className="text-xs min-h-[52px] resize-y" rows={2} data-testid="edit-restoration" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-3 pt-3 border-t border-border">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-2 font-semibold">Classification</p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {[
-                  { label: 'Type',        field: 'type',       options: PROPERTY_TYPES },
-                  { label: 'Client Lead', field: 'clientLead', options: LEADS },
-                  { label: 'Status',      field: 'status',     options: STATUSES },
-                  { label: 'Strategy',    field: 'strategy',   options: STRATEGIES },
-                ].map(({ label, field, options }) => (
-                  <div key={field}>
-                    <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
-                    <Select value={(lease as any)[field]} onValueChange={v => {
-                      const updated: any = { ...lease, [field]: v };
-                      if (field === 'strategy') {
-                        const newStages = STRATEGY_STAGES[v] ?? [];
-                        if (!newStages.includes(updated.stage)) updated.stage = newStages[0] ?? '';
-                      }
-                      onUpdate(updated);
-                    }}>
-                      <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent>{options.map(o => <SelectItem key={o} value={o} className="text-xs">{o}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
-                ))}
-                <div>
-                  <label className="text-xs text-muted-foreground mb-1 block">Stage</label>
-                  <Select value={lease.stage} onValueChange={v => onUpdate({ ...lease, stage: v })}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {(STRATEGY_STAGES[lease.strategy] ?? []).map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              </div>
-
-              {/* Location & CoStar fields */}
-              <div className="mt-3 pt-3 border-t border-border">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-2 font-semibold">Location & References</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Latitude</label>
-                    <Input
-                      type="number"
-                      step="0.000001"
-                      placeholder="e.g. 33.7573"
-                      value={(lease as any).lat ?? ''}
-                      onChange={e => {
-                        const raw = e.target.value;
-                        const num = raw === '' ? undefined : Number(raw);
-                        onUpdate({ ...lease, lat: Number.isFinite(num as number) ? (num as number) : undefined } as any);
-                      }}
-                      className="h-8 text-xs tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Longitude</label>
-                    <Input
-                      type="number"
-                      step="0.000001"
-                      placeholder="e.g. -84.3862"
-                      value={(lease as any).lng ?? ''}
-                      onChange={e => {
-                        const raw = e.target.value;
-                        const num = raw === '' ? undefined : Number(raw);
-                        onUpdate({ ...lease, lng: Number.isFinite(num as number) ? (num as number) : undefined } as any);
-                      }}
-                      className="h-8 text-xs tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">CoStar ID</label>
-                    <Input
-                      type="text"
-                      placeholder="e.g. 8001373"
-                      value={(lease as any).costarId ?? ''}
-                      onChange={e => onUpdate({ ...lease, costarId: e.target.value } as any)}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Record ID</label>
-                    <Input
-                      type="text"
-                      placeholder="e.g. LF-2024-001"
-                      value={(lease as any).recordId ?? ''}
-                      onChange={e => onUpdate({ ...lease, recordId: e.target.value } as any)}
-                      className="h-8 text-xs"
-                      data-testid="edit-record-id"
-                    />
-                  </div>
-                </div>
-                {typeof (lease as any).lat === 'number' && typeof (lease as any).lng === 'number' && (
-                  <p className="text-[10px] text-muted-foreground mt-2">
-                    ✓ Plotted on map at {(lease as any).lat.toFixed(4)}, {(lease as any).lng.toFixed(4)}
-                  </p>
                 )}
               </div>
-            </div>
-          )}
+            ))}
+          </div>
 
           {/* Key metrics — editable when Edit panel is open */}
           {editOpen ? (
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               <div className="border-l-2 border-primary pl-2.5 py-0.5">
-                <p className="text-[10px] text-muted-foreground">SF</p>
+                <p className="text-[10px] text-muted-foreground">Size (RSF)</p>
                 <Input
                   type="number"
                   value={lease.sqft}
@@ -977,10 +981,11 @@ function BuildingProfileModal({
                 />
               </div>
               <div className="border-l-2 border-primary pl-2.5 py-0.5">
-                <p className="text-[10px] text-muted-foreground">Floors</p>
+                <p className="text-[10px] text-muted-foreground">Suite</p>
                 <Input
-                  value={lease.floors}
-                  onChange={e => onUpdate({ ...lease, floors: e.target.value })}
+                  placeholder="e.g. 1701"
+                  value={String((lease as any).suite ?? lease.floors ?? '')}
+                  onChange={e => onUpdate({ ...(lease as any), suite: e.target.value } as LeaseRecord)}
                   className="h-7 text-xs px-2 font-semibold"
                 />
               </div>
@@ -997,11 +1002,11 @@ function BuildingProfileModal({
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {[
-                { label: 'SF',          value: fmtSqft(lease.sqft) },
-                { label: 'Rent PSF',    value: `$${lease.rentPSF.toFixed(2)}` },
-                { label: 'Annual Rent', value: fmt(lease.totalRent) },
+                { label: 'Size',        value: `${(Number(lease.sqft) || 0).toLocaleString('en-US')} RSF` },
+                { label: 'Rent PSF',    value: `$${(Number(lease.rentPSF) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/RSF` },
+                { label: 'Annual Rent', value: `$${(Number(lease.totalRent) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}` },
                 { label: 'Lease End',   value: fmtDateShort(lease.leaseEnd) },
-                { label: 'Floors',      value: lease.floors },
+                { label: 'Suite',       value: (() => { const v = String((lease as any).suite || lease.floors || '').replace(/^suite\s*/i, '').trim(); return v ? `Suite ${v}` : '—'; })() },
                 { label: 'MMR Date',    value: ((lease as any).mmrDate && String((lease as any).mmrDate).trim()) ? (lease as any).mmrDate : 'N/A' },
               ].map(m => (
                 <div key={m.label} className="border-l-2 border-primary pl-2.5 py-0.5">
@@ -1703,13 +1708,24 @@ function FitBoundsHelper({ positions }: { positions: [number, number][] }) {
   return null;
 }
 
-function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', statusColors }: { leases: LeaseRecord[]; onViewProfile: (id: number) => void; mapStyle?: 'grey' | 'light'; statusColors: Record<string, string> }) {
-  // Only plot leases that have valid lat/lng coordinates
-  const leases = allLeases.filter(l =>
-    typeof (l as any).lat === 'number' && typeof (l as any).lng === 'number' &&
-    Number.isFinite((l as any).lat) && Number.isFinite((l as any).lng)
-  );
-  const positions: [number, number][] = leases.filter(l => l.lat && l.lng).map(l => [l.lat, l.lng]);
+type MapViewStyle = 'grey' | 'streets' | 'satellite';
+const MAP_TILES: Record<MapViewStyle, { url: string; attribution: string }> = {
+  grey: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', attribution: '&copy; <a href="https://carto.com/">CARTO</a>' },
+  streets: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; OpenStreetMap' },
+  satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
+};
+// Coordinates can arrive as strings (inline edits, CSV imports) — coerce safely.
+const toCoord = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v));
+  return Number.isFinite(n) && n !== 0 ? n : null;
+};
+
+function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', statusColors }: { leases: LeaseRecord[]; onViewProfile: (id: number) => void; mapStyle?: MapViewStyle; statusColors: Record<string, string> }) {
+  // Plot every lease with usable coordinates — numeric OR numeric-string.
+  const leases = allLeases
+    .map(l => ({ ...l, lat: toCoord((l as any).lat) as any, lng: toCoord((l as any).lng) as any }))
+    .filter(l => l.lat != null && l.lng != null);
+  const positions: [number, number][] = leases.map(l => [l.lat, l.lng]);
   const center: [number, number] = positions.length > 0
     ? [positions.reduce((s, p) => s + p[0], 0) / positions.length, positions.reduce((s, p) => s + p[1], 0) / positions.length]
     : [33.78, -84.39]; // Atlanta default
@@ -1720,10 +1736,8 @@ function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', sta
         style={{ height: '100%', width: '100%' }} className="z-0">
         <TileLayer
           key={mapStyle}
-          attribution='&copy; <a href="https://carto.com/">CARTO</a>'
-          url={mapStyle === 'grey'
-            ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-            : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'}
+          attribution={MAP_TILES[mapStyle].attribution}
+          url={MAP_TILES[mapStyle].url}
         />
         <FitBoundsHelper positions={positions} />
         {leases.filter(l => l.lat && l.lng).map(l => {
@@ -1758,7 +1772,7 @@ function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', sta
   );
 }
 
-function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMassDelete, onAddProperty, readOnly, trackedFields }: {
+function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMassDelete, onAddProperty, onOpenReports, readOnly, trackedFields }: {
   data: LeaseRecord[];
   notes: Record<number, LeaseNote[]>;
   onUpdate: (l: LeaseRecord) => void;
@@ -1766,6 +1780,7 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
   onMassUpload?: () => void;
   onMassDelete?: () => void;
   onAddProperty?: () => void;
+  onOpenReports?: () => void;
   readOnly?: boolean;
   trackedFields?: TrackedField[] | null;
 }) {
@@ -1776,7 +1791,7 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
   const [leadFilter, setLeadFilter]   = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ col: string; dir: 'asc' | 'desc' }>({ col: 'leaseEnd', dir: 'asc' });
   const [showMap, setShowMap] = useState(true);
-  const [mapStyle, setMapStyle] = useState<'grey' | 'light'>('light');
+  const [mapStyle, setMapStyle] = useState<MapViewStyle>('streets');
   // User-customizable map icon colors per status (persisted to localStorage)
   const [statusColors, setStatusColors] = useState<Record<string, string>>(() => {
     try {
@@ -1924,7 +1939,10 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
 
   const filtered = useMemo(() => {
     let d = [...data];
-    if (!showHiddenLocations) d = d.filter(l => !isHiddenByDefault(l));
+    // Archive + On-Campus stay hidden by default, but searching or explicitly
+    // filtering for the Archive status reveals them (no toolbar button needed).
+    const revealHidden = showHiddenLocations || !!search.trim() || statusFilter.has('Archive');
+    if (!revealHidden) d = d.filter(l => !isHiddenByDefault(l));
     if (search) {
       const q = search.toLowerCase();
       d = d.filter(l =>
@@ -2035,12 +2053,20 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
                   <Moon className="w-3 h-3" />Greyscale
                 </button>
                 <button
-                  onClick={() => setMapStyle('light')}
-                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors border-l border-border', mapStyle === 'light' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
-                  title="Light colored map"
-                  data-testid="button-map-light"
+                  onClick={() => setMapStyle('streets')}
+                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors border-l border-border', mapStyle === 'streets' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
+                  title="Street map view"
+                  data-testid="button-map-streets"
                 >
-                  <Sun className="w-3 h-3" />Light
+                  <MapPin className="w-3 h-3" />Streets
+                </button>
+                <button
+                  onClick={() => setMapStyle('satellite')}
+                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors border-l border-border', mapStyle === 'satellite' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
+                  title="Satellite imagery view"
+                  data-testid="button-map-satellite"
+                >
+                  <Camera className="w-3 h-3" />Satellite
                 </button>
               </div>
             )}
@@ -2214,17 +2240,8 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
             <Button variant={activeLayoutName === null ? 'default' : 'outline'} size="sm" className="h-7 text-[10px] px-2" onClick={resetToDefault}>All</Button>
           </div>
         )}
-        {/* Hidden locations toggle (Archive + On-Campus) */}
-        {hiddenCount > 0 && (
-          <Button variant="outline" size="sm"
-            className={cn('h-8 gap-1.5 text-xs', showHiddenLocations && 'border-primary/50 text-primary', savedLayouts.length === 0 && 'ml-auto')}
-            onClick={() => setShowHiddenLocations(v => !v)}
-            title={showHiddenLocations ? 'Hide Archive and On-Campus locations' : 'Show Archive and On-Campus locations'}
-            data-testid="button-toggle-hidden-locations">
-            {showHiddenLocations ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            {showHiddenLocations ? 'Hide' : 'Show'} Archive / On-Campus ({hiddenCount})
-          </Button>
-        )}
+        {/* Archive / On-Campus locations stay hidden by default — reachable by
+            selecting the Archive status filter or searching, no extra button. */}
         {/* Column Toggle */}
         <Popover>
           <PopoverTrigger asChild>
@@ -2294,18 +2311,9 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
             </div>
           </PopoverContent>
         </Popover>
-        {!readOnly && onMassUpload && (
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={onMassUpload}>
-            <FileUp className="w-3.5 h-3.5" />Mass Upload
-          </Button>
-        )}
-        {!readOnly && onMassDelete && (
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/40 hover:bg-red-50 dark:hover:bg-red-950/30" onClick={onMassDelete}>
-            <Trash2 className="w-3.5 h-3.5" />Mass Delete
-          </Button>
-        )}
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={exportToExcel}>
-          <Download className="w-3.5 h-3.5" />Export
+        {/* Mass Upload / Mass Delete removed from the toolbar per Oct 2026 spec. */}
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={onOpenReports} data-testid="button-reports">
+          <FileBarChart className="w-3.5 h-3.5" />Reports
         </Button>
         {!readOnly && onAddProperty && (
           <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={onAddProperty}>
@@ -3285,6 +3293,8 @@ function RoadmapModule({ allLeases, notes, onViewProfile, manualDates, onSetManu
   readOnly?: boolean;
 }) {
   const { leads: LEADS, addLead } = useLeads();
+  // Click a Gantt bar → focused single-property timeline view (Oct 2026 spec)
+  const [drillLeaseId, setDrillLeaseId] = useState<number | null>(null);
   const [showAddLead, setShowAddLead] = useState(false);
   const [newLeadName, setNewLeadName] = useState('');
   // Which PM lease panels are expanded in the Stage Plans section
@@ -3835,7 +3845,7 @@ function RoadmapModule({ allLeases, notes, onViewProfile, manualDates, onSetManu
                         </button>
                       )}
                     </div>
-                    <div className="flex-1 relative h-8 rounded bg-muted/20 cursor-pointer overflow-hidden" onClick={() => onViewProfile(lease.id)}
+                    <div className="flex-1 relative h-8 rounded bg-muted/20 cursor-pointer overflow-hidden" onClick={() => setDrillLeaseId(lease.id)}
                       title={`${lease.tenant} — ${lease.property}${lease.address ? '\n' + lease.address : ''}\nStrategy: ${lease.strategy} · Stage: ${lease.stage || 'N/A'} · Exp: ${fmtDateShort(lease.leaseEnd)}`}>
                       {monthMarkers.map((m, i) => (
                         <div key={`grid-${m.label}-${m.year}-${i}`} className={cn('absolute top-0 bottom-0 border-l', m.isJan ? 'border-border/60' : 'border-border/15')} style={{ left: `${m.pct}%` }} />
@@ -3994,6 +4004,104 @@ function RoadmapModule({ allLeases, notes, onViewProfile, manualDates, onSetManu
           </div>
         )}
       </div>
+
+      {/* ── Property timeline drill-down ── */}
+      {drillLeaseId !== null && (() => {
+        const lease = allLeases.find(l => l.id === drillLeaseId);
+        if (!lease) return null;
+        const stages = (STRATEGY_STAGES[lease.strategy] ?? []).filter(st => st !== '—');
+        const currentIdx = stages.indexOf(lease.stage);
+        const plan = pmStagePlans[lease.id] ?? {};
+        const weightFor = (st: string) => { const w = Number(plan[st] ?? 0); return Number.isFinite(w) && w > 0 ? w : 1; };
+        const totalW = stages.reduce((sum, st) => sum + weightFor(st), 0) || 1;
+        const startMs = lease.leaseStart ? new Date(lease.leaseStart).getTime() : NaN;
+        let cumW = 0;
+        const phases = stages.map((st, i) => {
+          const w = weightFor(st);
+          const widthPct = (w / totalW) * 100;
+          cumW += Number(plan[st] ?? 0) > 0 ? Number(plan[st]) : 0;
+          const targetDate = Number.isFinite(startMs) && Number(plan[st] ?? 0) > 0
+            ? new Date(startMs + cumW * 7 * 86400000).toISOString().slice(0, 10) : '';
+          const done = currentIdx > i;
+          const current = currentIdx === i;
+          return { st, widthPct, targetDate, done, current, weeks: Number(plan[st] ?? 0) };
+        });
+        const colors = getGanttColor(lease);
+        return (
+          <div className="fixed inset-0 z-[90] bg-black/60 flex items-center justify-center p-4" onClick={() => setDrillLeaseId(null)}>
+            <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-3xl p-5" onClick={e => e.stopPropagation()} data-testid="roadmap-drilldown">
+              <div className="flex items-start justify-between gap-3 mb-1">
+                <div>
+                  <h3 className="text-base font-bold">{lease.tenant}</h3>
+                  <p className="text-xs text-muted-foreground">{lease.property}{lease.address ? ` · ${lease.address}` : ''}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => { setDrillLeaseId(null); onViewProfile(lease.id); }} data-testid="drill-open-property">
+                    <Building2 className="w-3.5 h-3.5" />Property Page
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setDrillLeaseId(null)}><X className="w-4 h-4" /></Button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-4 text-xs text-muted-foreground mb-5">
+                <span>Strategy: <span className="font-medium text-foreground">{lease.strategy}</span></span>
+                <span>Current stage: <span className="font-medium text-primary">{lease.stage || '—'}</span></span>
+                <span>Start: <span className="font-medium text-foreground tabular-nums">{lease.leaseStart ? fmtDateShort(lease.leaseStart) : '—'}</span></span>
+                <span>Lease Exp: <span className="font-medium text-foreground tabular-nums">{fmtDateShort(manualDates[lease.id] || lease.leaseEnd)}</span></span>
+              </div>
+
+              {stages.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">No strategy phases defined for this location.</p>
+              ) : (
+                <>
+                  {/* Phase timeline — completed phases carry a checkmark above */}
+                  <div className="flex items-end" style={{ minHeight: 86 }}>
+                    {phases.map((ph, i) => (
+                      <div key={ph.st} style={{ width: `${ph.widthPct}%` }} className="px-0.5">
+                        <div className="h-6 flex items-center justify-center">
+                          {ph.done && <CheckCircle2 className="w-4 h-4 text-green-600" data-testid={`phase-check-${i}`} />}
+                          {ph.current && <ArrowRight className="w-4 h-4 text-primary animate-pulse" />}
+                        </div>
+                        <div
+                          title={`${ph.st}${ph.weeks > 0 ? ` · ${ph.weeks} wk` : ''}${ph.targetDate ? ` · target ${fmtDateShort(ph.targetDate)}` : ''}`}
+                          className={cn('h-9 rounded flex items-center justify-center text-[10px] font-bold border transition-all px-1 text-center leading-tight',
+                            ph.done ? 'bg-green-100 border-green-300 text-green-800 dark:bg-green-900/30 dark:border-green-700 dark:text-green-300'
+                            : ph.current ? 'text-white border-transparent'
+                            : 'bg-muted/40 border-border text-muted-foreground')}
+                          style={ph.current ? { backgroundColor: colors.bg } : undefined}
+                        >
+                          {i + 1}
+                        </div>
+                        <p className="text-[10px] leading-tight mt-1 text-center whitespace-normal break-words min-h-[26px]">{ph.st.replace(/^\d+\.\s*/, '')}</p>
+                        <p className="text-[9px] text-muted-foreground text-center tabular-nums">
+                          {ph.weeks > 0 ? `${ph.weeks} wk` : ''}{ph.targetDate ? ` · ${fmtDateShort(ph.targetDate)}` : ''}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Upcoming + completed milestones for this location */}
+                  {(milestones[lease.id] ?? []).length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-border">
+                      <p className="text-xs font-semibold mb-2 flex items-center gap-1.5"><Flag className="w-3.5 h-3.5 text-amber-500" />Milestones</p>
+                      <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1">
+                        {[...(milestones[lease.id] ?? [])].sort((a, b) => a.date < b.date ? -1 : 1).map(ms => (
+                          <div key={ms.id} className="flex items-center gap-2 text-xs">
+                            {ms.completed
+                              ? <CheckCircle2 className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                              : <Diamond className={cn('w-3 h-3 shrink-0', ms.date < new Date().toISOString().slice(0, 10) ? 'text-red-500' : 'text-amber-500')} />}
+                            <span className={cn('flex-1 truncate', ms.completed && 'line-through text-muted-foreground')}>{ms.label}</span>
+                            <span className="tabular-nums text-muted-foreground">{fmtDateShort(ms.date)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Lease expiration bar chart */}
       <div className="bg-card border border-border rounded-lg p-4">
@@ -4342,6 +4450,19 @@ function QBRModule({ leases, qbrEntries, notes, onAddQBREntry, onUpdateQBREntry,
   const [showLogForm, setShowLogForm] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<number | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  // Live lease-expiration profile — real portfolio data, with lease counts.
+  const expirationsByYear = useMemo(() => {
+    const byYear = new Map<string, { sqft: number; count: number }>();
+    leases.forEach(l => {
+      const y = String(l.leaseEnd || '').slice(0, 4);
+      if (!/^20\d{2}$/.test(y)) return;
+      const e = byYear.get(y) ?? { sqft: 0, count: 0 };
+      e.sqft += Number(l.sqft) || 0;
+      e.count += 1;
+      byYear.set(y, e);
+    });
+    return [...byYear.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([year, v]) => ({ year, ...v }));
+  }, [leases]);
   const [logLeaseId, setLogLeaseId]     = useState('');
   const [logSummary, setLogSummary]     = useState('');
   const [logNewRent, setLogNewRent]     = useState('');
@@ -4521,12 +4642,27 @@ function QBRModule({ leases, qbrEntries, notes, onAddQBREntry, onUpdateQBREntry,
         </div>
       </div>
 
-      {/* ── Portfolio Health Scorecard ── */}
-      <div id="qbr-chart-health-scorecard">
-        <PortfolioHealthScorecard leases={leases} />
-        <div className="flex justify-end -mt-2 mb-2 pr-2">
-          <ExportImageButton targetId="qbr-chart-health-scorecard" label="Portfolio Health Scorecard" />
+      {/* ── Lease Expirations by Year — computed from live portfolio data ── */}
+      <div id="qbr-chart-lease-exp" className="bg-card border border-border rounded-lg p-4">
+        <div className="flex items-center mb-3">
+          <h3 className="text-sm font-semibold">Lease Expirations by Year</h3>
+          <ExportImageButton targetId="qbr-chart-lease-exp" label="Lease Expirations" />
         </div>
+        <ResponsiveContainer width="100%" height={220}>
+          <BarChart data={expirationsByYear} barSize={32}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="year" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
+            <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
+            <Tooltip
+              formatter={(v: any, _n: any, entry: any) => [`${(+v).toLocaleString()} SF · ${entry?.payload?.count ?? 0} lease${(entry?.payload?.count ?? 0) === 1 ? '' : 's'}`, 'Expiring']}
+              contentStyle={{ backgroundColor:'hsl(var(--card))',border:'1px solid hsl(var(--border))',borderRadius:'6px',fontSize:'12px' }} />
+            <Bar dataKey="sqft" radius={[3,3,0,0]}>
+              {expirationsByYear.map((entry, i) => (
+                <Cell key={i} fill={Number(entry.year) <= new Date().getFullYear() + 1 ? '#EF4444' : '#398BE4'} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
       </div>
 
       {/* Completed Projects Log */}
@@ -4792,44 +4928,6 @@ function QBRModule({ leases, qbrEntries, notes, onAddQBREntry, onUpdateQBREntry,
             ))}
           </div>
         )}
-      </div>
-
-      {/* Charts */}
-      <div className="grid md:grid-cols-2 gap-4">
-        <div id="qbr-chart-rent-psf" className="bg-card border border-border rounded-lg p-4">
-          <div className="flex items-center mb-3">
-            <h3 className="text-sm font-semibold">Rent PSF Trend vs Market Average</h3>
-            <ExportImageButton targetId="qbr-chart-rent-psf" label="Rent PSF Trend" />
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={rentTrendData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="quarter" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-              <YAxis domain={[35,50]} tickFormatter={v => `$${v}`} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-              <Tooltip formatter={(v: any, name: string) => [`$${v}`, name === 'avgRent' ? 'Portfolio Avg' : 'Market Avg']} contentStyle={{ backgroundColor:'hsl(var(--card))',border:'1px solid hsl(var(--border))',borderRadius:'6px',fontSize:'12px' }} />
-              <Legend formatter={v => v === 'avgRent' ? 'Portfolio Avg' : 'Market Avg'} wrapperStyle={{ fontSize:'12px' }} />
-              <Line type="monotone" dataKey="avgRent"    stroke="#3B82F6" strokeWidth={2} dot={{ r:3 }} />
-              <Line type="monotone" dataKey="marketAvg" stroke="#94A3B8" strokeWidth={2} strokeDasharray="4 2" dot={{ r:3 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-        <div id="qbr-chart-lease-exp" className="bg-card border border-border rounded-lg p-4">
-          <div className="flex items-center mb-3">
-            <h3 className="text-sm font-semibold">Lease Expirations by Year (SF)</h3>
-            <ExportImageButton targetId="qbr-chart-lease-exp" label="Lease Expirations" />
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={leaseExpirationByYear} barSize={28}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="year" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-              <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-              <Tooltip formatter={(v: any) => [`${(+v).toLocaleString()} SF`]} contentStyle={{ backgroundColor:'hsl(var(--card))',border:'1px solid hsl(var(--border))',borderRadius:'6px',fontSize:'12px' }} />
-              <Bar dataKey="sqft" radius={[3,3,0,0]}>
-                {leaseExpirationByYear.map((_, i) => <Cell key={i} fill={i<2?'#EF4444':'#3B82F6'} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
       </div>
 
       {/* Delete confirmation dialog */}
@@ -6847,6 +6945,382 @@ function PrintReportModal({ leases, notes, clientLogos, portfolioName, dashboard
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
+// ── Transwestern Reports Center ──────────────────────────────────────────────
+// Replaces the old Export button: standard TW-branded PowerPoint reports plus
+// user-defined custom reports (saved per portfolio for reuse) and Excel export.
+
+export interface CustomReportDef { name: string; columns: string[] }
+
+const REPORT_FIELD_CATALOG: { key: string; label: string; w: number }[] = [
+  { key: 'logo', label: 'Logo', w: 0.95 },
+  { key: 'tenant', label: 'Property', w: 1.6 },
+  { key: 'address', label: 'Address', w: 1.9 },
+  { key: 'market', label: 'Market', w: 1.0 },
+  { key: 'submarket', label: 'Submarket', w: 1.0 },
+  { key: 'status', label: 'Status', w: 1.1 },
+  { key: 'strategy', label: 'Strategy', w: 1.15 },
+  { key: 'stage', label: 'Stage', w: 1.35 },
+  { key: 'progress', label: 'Progress', w: 0.75 },
+  { key: 'clientLead', label: 'Lead', w: 1.0 },
+  { key: 'leaseStart', label: 'Lease Start', w: 0.95 },
+  { key: 'leaseEnd', label: 'Lease Exp', w: 0.95 },
+  { key: 'sqft', label: 'SF', w: 0.8 },
+  { key: 'rentPSF', label: 'Rent PSF', w: 0.85 },
+  { key: 'totalRent', label: 'Annual Rent', w: 1.05 },
+  { key: 'division', label: 'Division', w: 0.75 },
+  { key: 'manager', label: 'Manager', w: 1.0 },
+  { key: 'suite', label: 'Suite', w: 0.8 },
+  { key: 'rentType', label: 'Rent Type', w: 1.1 },
+  { key: 'landlordName', label: 'Landlord', w: 1.4 },
+  { key: 'criticalItems', label: 'Critical Items', w: 1.9 },
+  { key: 'lastNote', label: 'Last Note', w: 2.4 },
+  { key: 'comment', label: 'Comment', w: 1.2 },
+];
+
+function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onClose }: {
+  leases: LeaseRecord[];
+  notes: Record<number, LeaseNote[]>;
+  criticalItems: Record<number, string>;
+  qbrEntries: QBREntry[];
+  clientLogos: Record<string, string>;
+  portfolioName: string;
+  portfolioLogo?: string;
+  customReports: CustomReportDef[];
+  onSaveCustomReport: (def: CustomReportDef) => void;
+  onDeleteCustomReport: (name: string) => void;
+  onClose: () => void;
+}) {
+  const { leads: LEADS } = useLeads();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [leadPick, setLeadPick] = useState('');
+  const [showLeadPrompt, setShowLeadPrompt] = useState(false);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [builderName, setBuilderName] = useState('');
+  const [builderCols, setBuilderCols] = useState<string[]>(['logo', 'tenant', 'strategy', 'stage', 'progress', 'leaseEnd', 'sqft', 'lastNote', 'comment']);
+
+  const today = new Date();
+  const fmtMoney = (n: number) => `$${(Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const lastNoteText = (id: number) => {
+    const n = (notes[id] ?? [])[0];
+    if (!n) return '';
+    const t = n.text.length > 170 ? n.text.slice(0, 167) + '…' : n.text;
+    return `${t}  — ${n.author}, ${fmtDateShort(n.date)}`;
+  };
+  const cellValue = (l: LeaseRecord, key: string): string => {
+    switch (key) {
+      case 'progress': return `${calcProgress(STRATEGY_STAGES[l.strategy] ?? [], l.stage)}%`;
+      case 'leaseEnd': return fmtDateShort(l.leaseEnd);
+      case 'leaseStart': return l.leaseStart ? fmtDateShort(l.leaseStart) : '—';
+      case 'sqft': return (Number(l.sqft) || 0).toLocaleString('en-US');
+      case 'rentPSF': return `$${(Number(l.rentPSF) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      case 'totalRent': return fmtMoney(l.totalRent);
+      case 'lastNote': return lastNoteText(l.id);
+      case 'criticalItems': return criticalItems[l.id] ?? '';
+      case 'comment': return '';
+      case 'stage': return l.stage || '—';
+      default: return String((l as any)[key] ?? '');
+    }
+  };
+  const toRows = (list: LeaseRecord[], cols: ReportColumn[]) =>
+    list.map((l, i) => ({
+      logo: clientLogos[l.tenant] || undefined,
+      cells: Object.fromEntries([['num', `#${i + 1}`], ...cols.filter(c => c.key !== 'num' && c.key !== 'logo').map(c => [c.key, cellValue(l, c.key)])]),
+    }));
+  const withNum = (cols: { key: string; label: string; w: number; align?: 'left' | 'center' | 'right' }[]): ReportColumn[] =>
+    [{ key: 'num', label: '#', w: 0.42, align: 'center' as const }, ...cols];
+
+  const AI_COLS = withNum([
+    { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
+    { key: 'tenant', label: 'Property', w: 1.6 },
+    { key: 'strategy', label: 'Strategy', w: 1.15 },
+    { key: 'stage', label: 'Stage', w: 1.35 },
+    { key: 'progress', label: 'Progress', w: 0.72, align: 'center' },
+    { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' },
+    { key: 'sqft', label: 'SF', w: 0.8, align: 'right' },
+    { key: 'lastNote', label: 'Last Note', w: 2.55 },
+    { key: 'comment', label: 'Comment', w: 1.2 },
+  ]);
+  const PM_COLS = withNum([
+    { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
+    { key: 'tenant', label: 'Property', w: 1.55 },
+    { key: 'stage', label: 'Stage', w: 1.3 },
+    { key: 'progress', label: 'Progress', w: 0.72, align: 'center' },
+    { key: 'sqft', label: 'SF', w: 0.78, align: 'right' },
+    { key: 'clientLead', label: 'PM Contact', w: 1.0 },
+    { key: 'criticalItems', label: 'Critical Items', w: 1.85 },
+    { key: 'lastNote', label: 'Last Note', w: 2.2 },
+    { key: 'comment', label: 'Comment', w: 1.2 },
+  ]);
+
+  const activeAI = () => leases.filter(l => (l.status === 'Active Initiative' || (l.tracks ?? []).includes('Active Initiative')) && l.strategy !== 'Project Management');
+  const activeDispo = () => leases.filter(l => l.status === 'Active Disposition');
+  const activePM = () => leases.filter(l => (l.status === 'Active Initiative' || l.status === 'Active Disposition' || (l.tracks ?? []).includes('Project Management')) && (l.strategy === 'Project Management' || (l.tracks ?? []).includes('Project Management')));
+
+  const aiSection = (): GridSection => ({ title: 'Active Initiatives', subtitle: portfolioName, columns: AI_COLS, rows: toRows(activeAI(), AI_COLS) });
+  const pmSection = (): GridSection => ({ title: 'Project Management', subtitle: portfolioName, columns: PM_COLS, rows: toRows(activePM(), PM_COLS) });
+
+  const completedLogSection = (entries: QBREntry[], title: string): GridSection => {
+    const cols = withNum([
+      { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
+      { key: 'tenant', label: 'Property', w: 1.7 },
+      { key: 'completedDate', label: 'Completed', w: 0.95, align: 'center' },
+      { key: 'strategy', label: 'Strategy', w: 1.2 },
+      { key: 'sqft', label: 'SF', w: 0.8, align: 'right' },
+      { key: 'valueAdd', label: 'Value Add', w: 1.05, align: 'right' },
+      { key: 'summary', label: 'Summary', w: 4.4 },
+    ]);
+    const rows = entries.map((e, i) => ({
+      logo: clientLogos[e.tenant] || undefined,
+      cells: {
+        num: `#${i + 1}`,
+        tenant: e.tenant,
+        completedDate: fmtDateShort(e.completedDate),
+        strategy: e.strategy,
+        sqft: (Number(e.sqft) || 0).toLocaleString('en-US'),
+        valueAdd: fmtMoney((e.valueAddItems ?? []).reduce((s2, v) => s2 + (Number(v.amount) || 0), 0) || e.savings || 0),
+        summary: e.summary.length > 280 ? e.summary.slice(0, 277) + '…' : e.summary,
+      },
+    }));
+    return { title, subtitle: portfolioName, columns: cols, rows };
+  };
+
+  const portfolioStats = (): StatTile[] => {
+    const nonArchive = leases.filter(l => l.status !== 'Archive');
+    const iso = today.toISOString().slice(0, 10);
+    const in12 = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()).toISOString().slice(0, 10);
+    const expiring = nonArchive.filter(l => l.leaseEnd && l.leaseEnd >= iso && l.leaseEnd <= in12);
+    return [
+      { label: 'Total Locations', value: String(nonArchive.length) },
+      { label: 'Total Size', value: `${nonArchive.reduce((s2, l) => s2 + (Number(l.sqft) || 0), 0).toLocaleString('en-US')} SF` },
+      { label: 'Active Locations', value: String(nonArchive.filter(l => l.status === 'Active Initiative').length) },
+      { label: 'Active Dispositions', value: String(nonArchive.filter(l => l.status === 'Active Disposition').length) },
+      { label: 'Closures', value: String(leases.filter(l => l.strategy === 'Close').length) },
+      { label: 'Expiring Next 12 Mo', value: String(expiring.length) },
+      { label: 'Total RE Spend', value: fmtMoney(nonArchive.reduce((s2, l) => s2 + (Number(l.totalRent) || 0), 0)) },
+      { label: 'Spend Expiring 12 Mo', value: fmtMoney(expiring.reduce((s2, l) => s2 + (Number(l.totalRent) || 0), 0)) },
+    ];
+  };
+
+  const run = async (name: string, fn: () => Promise<void>) => {
+    setBusy(name);
+    try { await fn(); } catch (err) { console.error('[reports]', err); window.alert('Report generation failed — see console for details.'); }
+    setBusy(null);
+  };
+
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const genActiveInitiatives = () => run('ai', () => generateTwReport({
+    fileName: `Active_Initiatives_Report_${dateStamp}.pptx`,
+    coverTitle: 'Active Initiatives Report', coverSubtitle: portfolioName, portfolioLogo,
+    sections: [aiSection()],
+  }));
+  const genDispositions = () => run('dispo', () => generateTwReport({
+    fileName: `Active_Dispositions_Report_${dateStamp}.pptx`,
+    coverTitle: 'Active Dispositions Report', coverSubtitle: portfolioName, portfolioLogo,
+    sections: [{ title: 'Active Dispositions', subtitle: portfolioName, columns: AI_COLS, rows: toRows(activeDispo(), AI_COLS) }],
+  }));
+  const genPM = () => run('pm', () => generateTwReport({
+    fileName: `Project_Management_Report_${dateStamp}.pptx`,
+    coverTitle: 'Project Management Report', coverSubtitle: portfolioName, portfolioLogo,
+    sections: [pmSection()],
+  }));
+  const genByLead = (lead: string) => run('lead', () => {
+    const cols = withNum([
+      { key: 'clientLead', label: 'Lead', w: 1.0 },
+      { key: 'logo', label: 'Logo', w: 0.95, align: 'center' as const },
+      { key: 'tenant', label: 'Property', w: 1.55 },
+      { key: 'strategy', label: 'Strategy', w: 1.1 },
+      { key: 'stage', label: 'Stage', w: 1.3 },
+      { key: 'progress', label: 'Progress', w: 0.72, align: 'center' as const },
+      { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' as const },
+      { key: 'sqft', label: 'SF', w: 0.78, align: 'right' as const },
+      { key: 'lastNote', label: 'Last Note', w: 2.3 },
+      { key: 'comment', label: 'Comment', w: 1.15 },
+    ]);
+    const list = leases.filter(l => l.clientLead === lead && l.status !== 'Archive');
+    return generateTwReport({
+      fileName: `RE_Portfolio_${lead.replace(/[^A-Za-z0-9]+/g, '_')}_${dateStamp}.pptx`,
+      coverTitle: 'Real Estate Portfolio by Lead', coverSubtitle: `${lead} · ${portfolioName}`, portfolioLogo,
+      sections: [{ title: `Portfolio — ${lead}`, subtitle: portfolioName, columns: cols, rows: toRows(list, cols) }],
+    });
+  });
+  const genWeekly = () => run('weekly', () => generateTwReport({
+    fileName: `Weekly_Real_Estate_Report_${dateStamp}.pptx`,
+    coverTitle: 'Weekly Real Estate Report', coverSubtitle: portfolioName, portfolioLogo,
+    sections: [aiSection(), pmSection()],
+  }));
+  const genYearEnd = () => run('yearend', () => generateTwReport({
+    fileName: `Year_End_Portfolio_Review_${today.getFullYear()}.pptx`,
+    coverTitle: 'Year End Portfolio Review', coverSubtitle: `${portfolioName} · ${today.getFullYear()}`, portfolioLogo,
+    stats: { title: 'Portfolio at a Glance', tiles: portfolioStats() },
+    sections: [completedLogSection([...qbrEntries].sort((a, b) => a.completedDate < b.completedDate ? -1 : 1), 'Completed Locations Log')],
+  }));
+  const genQBR = () => run('qbr', () => {
+    const prevQ = Math.floor(today.getMonth() / 3); // 0..3, previous quarter index
+    const qYear = prevQ === 0 ? today.getFullYear() - 1 : today.getFullYear();
+    const qNum = prevQ === 0 ? 4 : prevQ;
+    const qStart = new Date(qYear, (qNum - 1) * 3, 1).toISOString().slice(0, 10);
+    const qEnd = new Date(qYear, qNum * 3, 0).toISOString().slice(0, 10);
+    const entries = qbrEntries.filter(e => e.completedDate >= qStart && e.completedDate <= qEnd);
+    return generateTwReport({
+      fileName: `QBR_Report_Q${qNum}_${qYear}.pptx`,
+      coverTitle: `QBR Report — Q${qNum} ${qYear}`, coverSubtitle: portfolioName, portfolioLogo,
+      stats: { title: 'Portfolio at a Glance', tiles: portfolioStats() },
+      sections: [completedLogSection(entries, `Completed Locations — Q${qNum} ${qYear}`)],
+      bullets: { title: 'Areas of Improvement', items: ['', '', '', '', ''] },
+    });
+  });
+  const genCustom = (def: CustomReportDef) => run(`custom-${def.name}`, () => {
+    const cols = withNum(def.columns
+      .map(k => REPORT_FIELD_CATALOG.find(f => f.key === k))
+      .filter(Boolean)
+      .map(f => ({ key: f!.key, label: f!.label, w: f!.w })));
+    const list = leases.filter(l => l.status !== 'Archive');
+    return generateTwReport({
+      fileName: `${def.name.replace(/[^A-Za-z0-9]+/g, '_')}_${dateStamp}.pptx`,
+      coverTitle: def.name, coverSubtitle: portfolioName, portfolioLogo,
+      sections: [{ title: def.name, subtitle: portfolioName, columns: cols, rows: toRows(list, cols) }],
+    });
+  });
+  const genExcel = () => {
+    const rows = leases.map((l, idx) => ({
+      '#': idx + 1, 'Record ID': (l as any).recordId ?? l.id, 'Tenant': l.tenant, 'Property': l.property,
+      'Address': l.address || '', 'Market': l.market || '', 'Submarket': l.submarket || '',
+      'Status': l.status, 'Strategy': l.strategy, 'Stage': l.stage || '', 'Lead': l.clientLead,
+      'SF': l.sqft, 'Rent PSF': l.rentPSF, 'Annual Rent': l.totalRent,
+      'Lease Start': l.leaseStart || '', 'Lease Exp': l.leaseEnd || '',
+      'Division': (l as any).division ?? '', 'Manager': (l as any).manager ?? '', 'Suite': (l as any).suite ?? '',
+      'Rent Type': (l as any).rentType ?? '', 'Base Rent (Monthly)': (l as any).baseRent ?? '',
+      'Landlord': (l as any).landlordName ?? '', 'Last Note': lastNoteText(l.id),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Portfolio');
+    XLSX.writeFile(wb, `Portfolio_Export_${dateStamp}.xlsx`);
+  };
+
+  const STANDARD: { id: string; name: string; desc: string; onGen: () => void }[] = [
+    { id: 'ai', name: 'Active Initiatives Report', desc: 'All active initiatives (non-PM) in a clean numbered grid', onGen: genActiveInitiatives },
+    { id: 'lead', name: 'Real Estate Portfolio by Lead', desc: 'Prompted for a lead, then every location they cover', onGen: () => setShowLeadPrompt(true) },
+    { id: 'dispo', name: 'Active Dispositions Report', desc: 'All locations in Active Disposition status', onGen: genDispositions },
+    { id: 'pm', name: 'Project Management Report', desc: 'Active PM projects with stage, contact, and critical items', onGen: genPM },
+    { id: 'weekly', name: 'Weekly Real Estate Report', desc: 'Cover · Active Initiatives · Project Management · Back cover', onGen: genWeekly },
+    { id: 'yearend', name: 'Year End Portfolio Review', desc: 'Portfolio stats plus the full completed locations log', onGen: genYearEnd },
+    { id: 'qbr', name: 'QBR Report (Previous Quarter)', desc: 'Quarterly review with stats, completed log, and improvement areas', onGen: genQBR },
+  ];
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><FileBarChart className="w-4 h-4 text-primary" />Reports</DialogTitle>
+        </DialogHeader>
+
+        <p className="text-xs text-muted-foreground -mt-1">Transwestern-branded PowerPoint reports generated from live portfolio data. Logos render at a uniform size; every report family shares the same design.</p>
+
+        {/* Standard reports */}
+        <div className="grid sm:grid-cols-2 gap-2 mt-1">
+          {STANDARD.map(r => (
+            <div key={r.id} className="border border-border rounded-lg p-3 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-tight">{r.name}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">{r.desc}</p>
+              </div>
+              <Button size="sm" className="h-7 text-xs shrink-0" disabled={busy !== null} onClick={r.onGen} data-testid={`report-gen-${r.id}`}>
+                {busy === r.id ? 'Building…' : 'Generate'}
+              </Button>
+            </div>
+          ))}
+          <div className="border border-border rounded-lg p-3 flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold leading-tight">Excel Data Export</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">Full portfolio as a spreadsheet (all fields)</p>
+            </div>
+            <Button size="sm" variant="outline" className="h-7 text-xs shrink-0" onClick={genExcel}>Download</Button>
+          </div>
+        </div>
+
+        {/* Lead prompt */}
+        {showLeadPrompt && (
+          <div className="border border-primary/40 bg-primary/5 rounded-lg p-3 mt-1">
+            <p className="text-xs font-semibold mb-2">Which lead should this report cover?</p>
+            <div className="flex items-center gap-2">
+              <Select value={leadPick} onValueChange={setLeadPick}>
+                <SelectTrigger className="h-8 text-xs flex-1"><SelectValue placeholder="Select a lead…" /></SelectTrigger>
+                <SelectContent>
+                  {[...new Set([...LEADS, ...leases.map(l => l.clientLead).filter(Boolean)])].sort().map(ld => (
+                    <SelectItem key={ld} value={ld} className="text-xs">{ld}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button size="sm" className="h-8 text-xs" disabled={!leadPick || busy !== null}
+                onClick={() => { setShowLeadPrompt(false); genByLead(leadPick); }} data-testid="report-lead-confirm">
+                {busy === 'lead' ? 'Building…' : 'Generate'}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setShowLeadPrompt(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
+
+        {/* Custom reports */}
+        <div className="border-t border-border pt-3 mt-2">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-sm font-semibold">Custom Reports</p>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowBuilder(v => !v)} data-testid="custom-report-new">
+              <Plus className="w-3 h-3" />New Custom Report
+            </Button>
+          </div>
+          {customReports.length === 0 && !showBuilder && (
+            <p className="text-xs text-muted-foreground">No custom reports yet — build one once and reuse it any time.</p>
+          )}
+          {customReports.map(def => (
+            <div key={def.name} className="flex items-center gap-2 border border-border rounded-md px-3 py-2 mb-1.5">
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold">{def.name}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{def.columns.map(k => REPORT_FIELD_CATALOG.find(f => f.key === k)?.label ?? k).join(' · ')}</p>
+              </div>
+              <Button size="sm" className="h-7 text-xs" disabled={busy !== null} onClick={() => genCustom(def)} data-testid={`custom-report-gen-${def.name}`}>
+                {busy === `custom-${def.name}` ? 'Building…' : 'Generate'}
+              </Button>
+              <button onClick={() => onDeleteCustomReport(def.name)} className="text-muted-foreground hover:text-destructive" title="Delete custom report">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+          {showBuilder && (
+            <div className="border border-border rounded-lg p-3 mt-1 space-y-2">
+              <Input placeholder="Report name, e.g. Exec Summary — Expirations" value={builderName} onChange={e => setBuilderName(e.target.value)} className="h-8 text-xs" data-testid="custom-report-name" />
+              <p className="text-[11px] text-muted-foreground">Pick the columns (in the order you want them):</p>
+              <div className="flex flex-wrap gap-1.5">
+                {REPORT_FIELD_CATALOG.map(f => {
+                  const idx = builderCols.indexOf(f.key);
+                  const on = idx >= 0;
+                  return (
+                    <button key={f.key} type="button"
+                      onClick={() => setBuilderCols(prev => on ? prev.filter(k => k !== f.key) : [...prev, f.key])}
+                      className={cn('px-2 py-1 rounded-full border text-[11px] font-medium transition-colors',
+                        on ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
+                      data-testid={`custom-col-${f.key}`}>
+                      {on ? `${idx + 1}. ` : ''}{f.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowBuilder(false)}>Cancel</Button>
+                <Button size="sm" className="h-7 text-xs" disabled={!builderName.trim() || builderCols.length === 0}
+                  onClick={() => { onSaveCustomReport({ name: builderName.trim(), columns: builderCols }); setShowBuilder(false); setBuilderName(''); }}
+                  data-testid="custom-report-save">
+                  <Save className="w-3 h-3 mr-1" />Save Report
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function getTabFromHash(): string {
   const hash = window.location.hash || '#/';
   const qIdx = hash.indexOf('?');
@@ -6916,6 +7390,9 @@ export default function PortfolioTracker({
   const [slideDeckOpen, setSlideDeckOpen] = useState(false);
   const [clientLogos, setClientLogos] = useIDBSplitRecordState<string>(pk('cre_client_logos'), isSeedPortfolio ? INITIAL_CLIENT_LOGOS : {});
   const [printReportOpen, setPrintReportOpen] = useState(false);
+  const [reportsOpen, setReportsOpen] = useState(false);
+  // Saved custom report definitions — per portfolio, reusable forever.
+  const [customReports, setCustomReports] = usePersistedState<CustomReportDef[]>(pk('cre_custom_reports'), []);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const portfolioName = portfolioNameProp;
   const [massUploadOpen, setMassUploadOpen] = useState(false);
@@ -7356,7 +7833,7 @@ export default function PortfolioTracker({
         </TabsList>
 
         <TabsContent value="leases" className="mt-4">
-          <LeasesModule data={leasesData} notes={notes} onUpdate={updateLease} onViewProfile={setProfileId} onMassUpload={() => setMassUploadOpen(true)} onMassDelete={() => setMassDeleteOpen(true)} onAddProperty={() => setAddPropertyOpen(true)} readOnly={readOnly} trackedFields={trackedFields} />
+          <LeasesModule data={leasesData} notes={notes} onUpdate={updateLease} onViewProfile={setProfileId} onMassUpload={() => setMassUploadOpen(true)} onMassDelete={() => setMassDeleteOpen(true)} onAddProperty={() => setAddPropertyOpen(true)} onOpenReports={() => setReportsOpen(true)} readOnly={readOnly} trackedFields={trackedFields} />
         </TabsContent>
 
         <TabsContent value="initiatives" className="mt-4">
@@ -7421,6 +7898,23 @@ export default function PortfolioTracker({
           <QBRModule leases={leasesData} qbrEntries={qbrEntries} notes={notes} onAddQBREntry={addQBREntry} onUpdateQBREntry={updateQBREntry} onRemoveQBREntry={removeQBREntry} onViewProfile={setProfileId} readOnly={readOnly} />
         </TabsContent>
       </Tabs>
+
+      {/* Transwestern Reports Center */}
+      {reportsOpen && (
+        <ReportsModal
+          leases={leasesData}
+          notes={notes}
+          criticalItems={criticalItems}
+          qbrEntries={qbrEntries}
+          clientLogos={clientLogos}
+          portfolioName={portfolioName}
+          portfolioLogo={portfolioLogo || dashboardLogo || undefined}
+          customReports={customReports}
+          onSaveCustomReport={def => setCustomReports(prev => [...prev.filter(d => d.name !== def.name), def])}
+          onDeleteCustomReport={name => setCustomReports(prev => prev.filter(d => d.name !== name))}
+          onClose={() => setReportsOpen(false)}
+        />
+      )}
     </div>
     </LeadsContext.Provider>
   );

@@ -125,7 +125,7 @@ export function portfolioDataKey(base: string, portfolioId: number): string {
 const PORTFOLIO_LOCAL_KEYS = [
   'cre_leases', 'cre_lease_notes', 'cre_qbr_entries', 'cre_manual_dates',
   'cre_milestones', 'cre_pm_stage_plans', 'cre_critical_items', 'cre_decom_data',
-  'cre_tracked_fields', 'cre_client_leads',
+  'cre_tracked_fields', 'cre_client_leads', 'cre_custom_reports',
 ] as const;
 const PORTFOLIO_IDB_KEYS = ['cre_lease_documents', 'cre_lease_photos', 'cre_client_logos'] as const;
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, createContext, useContext } from 'react';
 import { usePersistedState } from '@/lib/usePersistedState';
+import { runAutoDownloadNow } from '@/lib/snapshots';
 import { Link, useLocation } from 'wouter';
 import {
   Building2,
@@ -162,7 +163,7 @@ export function Sidebar({ collapsed, onCollapse, onBackToPortal, onLogout }: Sid
             alt="Transwestern"
             className={cn(
               'shrink-0 object-contain',
-              collapsed ? 'h-7 w-7' : 'h-8 w-auto max-w-[160px]'
+              collapsed ? 'h-10 w-10' : 'h-8 w-auto max-w-[160px]'
             )}
             style={collapsed ? { objectPosition: 'left center', clipPath: 'inset(0 78% 0 0)' } : undefined}
           />
@@ -527,6 +528,41 @@ export function Header({ title, subtitle, onLogout, userRole, portfolioId = 1 }:
     } catch { return []; }
   }, [searchQuery, portfolioId]);
 
+  // Live notifications for this portfolio
+  const [notifRefresh, setNotifRefresh] = useState(0);
+  const notifications = useMemo(() => {
+    try {
+      const sfx = portfolioId === 1 ? '' : `__p${portfolioId}`;
+      const leases = JSON.parse(window.localStorage.getItem('cre_leases' + sfx) || '[]');
+      const milestonesByLease = JSON.parse(window.localStorage.getItem('cre_milestones' + sfx) || '{}');
+      const today = new Date().toISOString().slice(0, 10);
+      const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const out: { sev: 'red' | 'amber'; msg: string; date: string; leaseId?: number }[] = [];
+      (Array.isArray(leases) ? leases : []).forEach((l: any) => {
+        if (l.status === 'Archive') return;
+        if (l.leaseEnd && l.leaseEnd >= today && l.leaseEnd <= plusDays(365))
+          out.push({ sev: 'red', msg: `${l.tenant} — lease expires soon`, date: l.leaseEnd, leaseId: l.id });
+        if (l.renewalActionDate && l.renewalActionDate >= today && l.renewalActionDate <= plusDays(120))
+          out.push({ sev: 'amber', msg: `${l.tenant} — renewal action date approaching`, date: l.renewalActionDate, leaseId: l.id });
+        if (l.terminationActionDate && l.terminationActionDate >= today && l.terminationActionDate <= plusDays(120))
+          out.push({ sev: 'amber', msg: `${l.tenant} — termination action date approaching`, date: l.terminationActionDate, leaseId: l.id });
+      });
+      const leaseById = new Map((Array.isArray(leases) ? leases : []).map((l: any) => [String(l.id), l]));
+      Object.entries(milestonesByLease || {}).forEach(([lid, list]) => {
+        (Array.isArray(list) ? list : []).forEach((m: any) => {
+          if (m.completed) return;
+          const tenant = (leaseById.get(lid) as any)?.tenant ?? 'Property';
+          if (m.date && m.date < today)
+            out.push({ sev: 'red', msg: `${tenant} — overdue milestone: ${m.label}`, date: m.date, leaseId: Number(lid) });
+          else if (m.date && m.date <= plusDays(14))
+            out.push({ sev: 'amber', msg: `${tenant} — milestone due: ${m.label}`, date: m.date, leaseId: Number(lid) });
+        });
+      });
+      return out.sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 20);
+    } catch { return []; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portfolioId, notifRefresh]);
+
   const openProfile = (leaseId: number) => {
     window.dispatchEvent(new CustomEvent('cre:open-profile', { detail: { leaseId } }));
     setSearchOpen(false);
@@ -601,28 +637,30 @@ export function Header({ title, subtitle, onLogout, userRole, portfolioId = 1 }:
         )}
       </div>
 
-      {/* Notifications */}
-      <DropdownMenu>
+      {/* Notifications — derived live from this portfolio's own data:
+          expirations within 365 days, action dates within 120, and milestones. */}
+      <DropdownMenu onOpenChange={open => { if (open) setNotifRefresh(x => x + 1); }}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="relative h-8 w-8">
+          <Button variant="ghost" size="icon" className="relative h-8 w-8" data-testid="button-notifications">
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+            {notifications.length > 0 && (
+              <span className={cn('absolute top-1 right-1 w-2 h-2 rounded-full', notifications.some(n => n.sev === 'red') ? 'bg-red-500' : 'bg-amber-500')} />
+            )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
-          <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+        <DropdownMenuContent align="end" className="w-96 max-h-[420px] overflow-y-auto">
+          <DropdownMenuLabel>Notifications ({notifications.length})</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {[
-            { icon: '🔴', msg: 'PwC lease negotiations in final stage', time: '1h ago' },
-            { icon: '🟡', msg: 'United Airlines counterproposal submitted', time: '3h ago' },
-            { icon: '🟢', msg: 'NCR construction — change order #4 executed', time: '1d ago' },
-            { icon: '📄', msg: 'Q1 2026 QBR report ready for review', time: '2d ago' },
-          ].map((n, i) => (
-            <DropdownMenuItem key={i} className="flex gap-3 py-2.5">
-              <span className="text-base">{n.icon}</span>
+          {notifications.length === 0 && (
+            <p className="px-3 py-4 text-xs text-muted-foreground">All clear — no upcoming expirations, action dates, or overdue milestones.</p>
+          )}
+          {notifications.map((n, i) => (
+            <DropdownMenuItem key={i} className="flex gap-2.5 py-2.5 cursor-pointer"
+              onClick={() => { if (n.leaseId != null) window.dispatchEvent(new CustomEvent('cre:open-profile', { detail: { leaseId: n.leaseId } })); }}>
+              <span className={cn('mt-1 w-2 h-2 rounded-full shrink-0', n.sev === 'red' ? 'bg-red-500' : 'bg-amber-500')} />
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium truncate">{n.msg}</p>
-                <p className="text-[10px] text-muted-foreground">{n.time}</p>
+                <p className="text-xs font-medium whitespace-normal leading-snug">{n.msg}</p>
+                <p className="text-[10px] text-muted-foreground tabular-nums">{n.date}</p>
               </div>
             </DropdownMenuItem>
           ))}
@@ -647,12 +685,9 @@ export function Header({ title, subtitle, onLogout, userRole, portfolioId = 1 }:
           <DropdownMenuItem onClick={() => setBrandingOpen(true)}>
             <Palette className="w-3.5 h-3.5 mr-2" />Branding & Logo
           </DropdownMenuItem>
-          <DropdownMenuItem>Manage columns</DropdownMenuItem>
-          <DropdownMenuItem>Export data</DropdownMenuItem>
-          <DropdownMenuItem>Notification preferences</DropdownMenuItem>
-          <DropdownMenuItem>Currency & units</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem>Integrations</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { runAutoDownloadNow({ label: 'Manual download' }).catch(() => {}); }}>
+            <Bell className="w-3.5 h-3.5 mr-2" />Download Backup Now
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
