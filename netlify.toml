@@ -14,3 +14,15 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Browsers must always revalidate the app shell — ends the "old version stuck
+# in cache" problem. Hashed asset files remain cached forever (they're immutable).
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
