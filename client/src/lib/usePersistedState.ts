@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isBulkWriteLocked } from './storageLock';
 
 /**
  * usePersistedState
@@ -49,6 +50,8 @@ export function usePersistedState<T>(
   useEffect(() => {
     try {
       if (typeof window === 'undefined' || !window.localStorage) return;
+      // A full-data import owns storage right now — never write stale state over it.
+      if (isBulkWriteLocked()) return;
       window.localStorage.setItem(key, JSON.stringify(state));
     } catch (err) {
       // Most common cause: QuotaExceededError from oversized images.

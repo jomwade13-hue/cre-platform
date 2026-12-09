@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { openDB, type IDBPDatabase } from 'idb';
+import { isBulkWriteLocked } from './storageLock';
 
 /**
  * IndexedDB-backed persistent state.
@@ -55,6 +56,15 @@ function getDB(): Promise<IDBPDatabase> {
   }
   return dbPromise;
 }
+
+/** Shared handle to the `cre_platform` database (kv + snapshots stores).
+ *  Used by the full-data backup to iterate every store directly. */
+export function getCreDB(): Promise<IDBPDatabase> {
+  return getDB();
+}
+
+export const KV_STORE_NAME = STORE_NAME;
+export const SNAPSHOT_STORE_NAME = SNAP_STORE;
 
 /** Read a value from IndexedDB. Returns undefined if missing or on error. */
 export async function idbGet<T>(key: string): Promise<T | undefined> {
@@ -211,6 +221,8 @@ export function useIDBPersistedState<T>(
   // otherwise we'd overwrite the stored value with `initial`.
   useEffect(() => {
     if (!hydratedRef.current) return;
+    // A full-data import owns storage right now — never write stale state over it.
+    if (isBulkWriteLocked()) return;
     idbSet(key, state).catch(err => {
       // eslint-disable-next-line no-console
       console.error(`[useIDBPersistedState] persist failed for '${key}':`, err);
@@ -366,6 +378,8 @@ export function useIDBSplitRecordState<V>(
   // delete removed entries. Each entry is its own transaction.
   useEffect(() => {
     if (!hydratedRef.current) return;
+    // A full-data import owns storage right now — never diff/delete against it.
+    if (isBulkWriteLocked()) return;
     const prev = prevRef.current;
     const next = state;
     // Assume success; if writes fail we'll surface via emitWriteFailure but
