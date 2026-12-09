@@ -17,6 +17,7 @@ import {
   setAutoDownloadEnabled,
   type SnapshotSummary,
 } from '@/lib/snapshots';
+import { FullDataBackupPanel } from '@/components/FullDataBackupPanel';
 
 interface Props {
   open: boolean;
@@ -31,6 +32,7 @@ export function VersionHistoryModal({ open, onOpenChange }: Props) {
   const [autoDlOn, setAutoDlOn] = useState<boolean>(true);
   const [autoDlLast, setAutoDlLast] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [fullBackupBusy, setFullBackupBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -167,16 +169,24 @@ export function VersionHistoryModal({ open, onOpenChange }: Props) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col">
+    <Dialog open={open} onOpenChange={o => { if (!o && fullBackupBusy) return; onOpenChange(o); }}>
+      <DialogContent
+        className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col"
+        onInteractOutside={e => { if (fullBackupBusy) e.preventDefault(); }}
+      >
         <DialogHeader>
           <DialogTitle>Version History</DialogTitle>
         </DialogHeader>
 
         <div className="text-sm text-gray-600 mb-3">
-          Restore the dashboard to any previous saved version. Snapshots capture all
-          properties, notes, photos, floor plans, PDFs, milestones, and custom fields.
-          Auto-snapshots run every 10 minutes when data changes. The most recent {MAX_SNAPSHOTS} are kept.
+          Restore the dashboard to any previous saved version. Snapshots capture
+          properties, notes, milestones, layouts, and custom fields — but not photos,
+          documents, or client logos (use Export All Data below for those).
+          Auto-snapshots run every 30 minutes when data changes. The most recent {MAX_SNAPSHOTS} are kept.
+        </div>
+
+        <div className="mb-4">
+          <FullDataBackupPanel onBusyChange={setFullBackupBusy} />
         </div>
 
         <div className="mb-4 p-3 rounded border bg-blue-50/40 dark:bg-white/[0.02]">
@@ -192,8 +202,8 @@ export function VersionHistoryModal({ open, onOpenChange }: Props) {
               <div className="text-sm">
                 <div className="font-medium">Daily backup to Downloads folder</div>
                 <div className="text-xs text-gray-600 mt-0.5">
-                  Once per day, the app saves a JSON backup of all your data
-                  (cre-backup-YYYY-MM-DD.json) to your computer's Downloads folder.
+                  Once per day, the app saves a JSON snapshot backup
+                  (cre-backup-YYYY-MM-DD.json, without photos, documents, or logos) to your computer's Downloads folder.
                   Keep these files somewhere safe — they're an off-device backup
                   you can re-import any time.
                 </div>

@@ -28,6 +28,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb';
 import { idbGet, idbSet } from './useIDBPersistedState';
+import { isBulkWriteLocked } from './storageLock';
 
 const DB_NAME = 'cre_platform';
 const KV_STORE = 'kv';
@@ -467,6 +468,8 @@ export function startAutoSnapshot(): void {
   if (autoTimer != null) return; // already running
 
   const check = async () => {
+    // Skip while a full-data import is rewriting storage (inconsistent state).
+    if (isBulkWriteLocked()) return;
     try {
       const ls = captureLocalStorage();
       const idb = await captureIDB();
@@ -564,6 +567,7 @@ export function startAutoDownload(): void {
   if (typeof window === 'undefined' || autoDlTimer != null) return;
 
   const tryRun = async () => {
+    if (isBulkWriteLocked()) return;
     try {
       if (!isAutoDownloadEnabled()) return;
       const last = getAutoDownloadLastRun();

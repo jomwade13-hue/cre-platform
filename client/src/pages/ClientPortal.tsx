@@ -3,7 +3,7 @@ import {
   Building2, Plus, ChevronRight, Briefcase, MapPin, Clock, Users,
   Search, LogOut, Settings, Upload, X, Mail, Shield, ShieldCheck,
   Eye, Edit3, Trash2, UserPlus, Crown, ChevronDown, ChevronUp, Check, Copy,
-  MoreHorizontal, UserX, ArrowUpRight, Sun, Moon, History, GripVertical
+  MoreHorizontal, UserX, ArrowUpRight, Sun, Moon, History, GripVertical, HardDriveDownload
 } from 'lucide-react';
 import { useTheme } from '@/components/Layout';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import { compressImageFile } from '@/lib/imageUtils';
 import { ImageIcon } from 'lucide-react';
 import { SearchWithSuggestions, type SuggestionItem } from '@/components/SearchWithSuggestions';
 import VersionHistoryModal from '@/components/VersionHistoryModal';
+import { FullDataBackupDialog } from '@/components/FullDataBackupPanel';
 
 // Lightweight lease shape for address-autocomplete in ClientPortal.
 interface PortalLease {
@@ -567,6 +568,7 @@ export default function ClientPortal({ currentUser, onSelectPortfolio, onLogout 
   const [search, setSearch]               = useState('');
   const [showAddModal, setShowAddModal]   = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [fullBackupOpen, setFullBackupOpen] = useState(false);
   const [newName, setNewName]             = useState('');
   const [newClient, setNewClient]         = useState('');
   const [newMarket, setNewMarket]         = useState('');
@@ -866,6 +868,12 @@ export default function ClientPortal({ currentUser, onSelectPortfolio, onLogout 
                   data-testid="menu-version-history"
                 >
                   <History className="w-3.5 h-3.5 mr-2" />Version History
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setFullBackupOpen(true)}
+                  data-testid="menu-full-data-backup"
+                >
+                  <HardDriveDownload className="w-3.5 h-3.5 mr-2" />Export / Import All Data
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onLogout} className="text-red-500 focus:text-red-500">
@@ -1327,6 +1335,7 @@ export default function ClientPortal({ currentUser, onSelectPortfolio, onLogout 
         </div>
       </div>
       <VersionHistoryModal open={versionHistoryOpen} onOpenChange={setVersionHistoryOpen} />
+      <FullDataBackupDialog open={fullBackupOpen} onOpenChange={setFullBackupOpen} />
     </div>
     </TooltipProvider>
   );
