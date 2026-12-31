@@ -9,7 +9,7 @@ import {
   BarChart2, Calendar, Edit3, Trash2, DollarSign, Briefcase, Award, Flag, Diamond,
   Printer, Upload, Sun, Moon, ImageIcon, Share2, Link2, Copy, Check, TrendingUp, ShieldCheck, PieChart, ExternalLink,
   FileUp, Table2, AlertTriangle, CheckCircle, XCircle, Grid3X3, ArrowRight, Save, FolderOpen, SlidersHorizontal, Eye, EyeOff, ListChecks
-} from 'lucide-react';
+, Zap , ClipboardList } from 'lucide-react';
 import { DecommissionChecklistModule, newDecomData, type DecomData } from '@/components/DecommissionChecklist';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -773,6 +773,32 @@ function BuildingProfileModal({
             </Button>
           </div>
 
+          {/* ─── Property Summary (Dec 2026 spec): the 12 key fields ─── */}
+          <div className="border border-border rounded-lg p-4 bg-card">
+            <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: '#398BE4' }}>Property Summary</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-3">
+              {([
+                ['Record ID', String((lease as any).recordId ?? '—')],
+                ['Division', String((lease as any).division ?? '—')],
+                ['School', lease.tenant || '—'],
+                ['Address', lease.address || '—'],
+                ['Size', lease.sqft ? `${lease.sqft.toLocaleString('en-US')} RSF` : '—'],
+                ['Renewal Notice Date', (lease as any).renewalActionDate ? fmtDateShort((lease as any).renewalActionDate) : '—'],
+                ['Lease Expiration', lease.leaseEnd ? fmtDateShort(lease.leaseEnd) : '—'],
+                ['Status', lease.status || '—'],
+                ['Strategy', lease.strategy || '—'],
+                ['Stage', lease.stage || '—'],
+                ['Client Lead', lease.clientLead || '—'],
+                ['Manager', String((lease as any).manager ?? '—')],
+              ] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="border-l-2 pl-2.5" style={{ borderColor: '#86CFE0' }}>
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</p>
+                  <p className="text-xs font-semibold mt-0.5 break-words">{v || '—'}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* ─── Detail sections — each collapsed by default (Oct 2026 spec) ─── */}
           <div className="space-y-2">
             {([
@@ -793,7 +819,7 @@ function BuildingProfileModal({
                     {sec.key === 'prop' && (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="text-xs text-muted-foreground mb-1 block">Property Name</label>
+                          <label className="text-xs text-muted-foreground mb-1 block">Campus</label>
                           <Input value={lease.property} onChange={e => onUpdate({ ...lease, property: e.target.value })} className="h-8 text-xs" data-testid="edit-property" />
                         </div>
                         <div className="col-span-2 sm:col-span-2">
@@ -877,7 +903,7 @@ function BuildingProfileModal({
                       <div className="space-y-3">
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="text-xs text-muted-foreground mb-1 block">Tenant</label>
+                            <label className="text-xs text-muted-foreground mb-1 block">School</label>
                             <Input value={lease.tenant} onChange={e => onUpdate({ ...lease, tenant: e.target.value })} className="h-8 text-xs" data-testid="edit-tenant" />
                           </div>
                           <div>
@@ -1052,7 +1078,7 @@ function BuildingProfileModal({
           <div className="bg-muted/30 rounded-lg border border-border p-3">
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-xs font-semibold flex items-center gap-1.5">
-                <Flag className="w-3.5 h-3.5 text-amber-500" />Milestone Dates
+                <Flag className="w-3.5 h-3.5 text-amber-500" />Project Roadmap — Milestone Dates
               </h4>
               <span className="text-[10px] text-muted-foreground">{milestones.length} milestones</span>
             </div>
@@ -1132,14 +1158,14 @@ function BuildingProfileModal({
                     <span className="text-xs font-semibold">QBR Report</span>
                   </div>
                   <Button variant="outline" size="sm" className="h-7 text-xs gap-1.5" onClick={() => setShowQBRForm(true)}>
-                    <Plus className="w-3 h-3" />Add to QBR
+                    <Plus className="w-3 h-3" />Log a Win
                   </Button>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-semibold flex items-center gap-2">
-                      <FileBarChart className="w-3.5 h-3.5 text-primary" />Add to QBR Report
+                      <FileBarChart className="w-3.5 h-3.5 text-primary" />Log a Win — adds this location to the QBR record
                     </h4>
                     <button onClick={() => setShowQBRForm(false)} className="text-muted-foreground hover:text-foreground">
                       <X className="w-3.5 h-3.5" />
@@ -1719,10 +1745,11 @@ function FitBoundsHelper({ positions }: { positions: [number, number][] }) {
   return null;
 }
 
-type MapViewStyle = 'grey' | 'streets' | 'satellite';
+type MapViewStyle = 'dark' | 'grey' | 'streets' | 'satellite';
 // All three views use Esri's tile services — the one provider confirmed to
 // render reliably here (CARTO's free basemaps stopped serving in 2026).
 const MAP_TILES: Record<MapViewStyle, { url: string; attribution: string }> = {
+  dark: { url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri' },
   grey: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
   streets: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
   satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri' },
@@ -1733,7 +1760,7 @@ const toCoord = (v: unknown): number | null => {
   return Number.isFinite(n) && n !== 0 ? n : null;
 };
 
-function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', statusColors }: { leases: LeaseRecord[]; onViewProfile: (id: number) => void; mapStyle?: MapViewStyle; statusColors: Record<string, string> }) {
+function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'dark', statusColors }: { leases: LeaseRecord[]; onViewProfile: (id: number) => void; mapStyle?: MapViewStyle; statusColors: Record<string, string> }) {
   // Plot every lease with usable coordinates — numeric OR numeric-string.
   const leases = allLeases
     .map(l => ({ ...l, lat: toCoord((l as any).lat) as any, lng: toCoord((l as any).lng) as any }))
@@ -1744,7 +1771,7 @@ function PortfolioMap({ leases: allLeases, onViewProfile, mapStyle = 'grey', sta
     : [33.78, -84.39]; // Atlanta default
 
   return (
-    <div className={cn('border border-border rounded-lg overflow-hidden shadow-sm portfolio-map', mapStyle === 'grey' ? 'map-grey' : 'map-light')} style={{ height: 420 }}>
+    <div className={cn('border border-border rounded-lg overflow-hidden shadow-sm portfolio-map', mapStyle === 'grey' ? 'map-grey' : mapStyle === 'dark' ? 'map-dark' : 'map-light')} style={{ height: 420 }}>
       <MapContainer center={center} zoom={5} scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }} className="z-0">
         <TileLayer
@@ -1804,7 +1831,11 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
   const [leadFilter, setLeadFilter]   = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ col: string; dir: 'asc' | 'desc' }>({ col: 'leaseEnd', dir: 'asc' });
   const [showMap, setShowMap] = useState(true);
-  const [mapStyle, setMapStyle] = useState<MapViewStyle>('streets');
+  const [mapStyle, _setMapStyle] = useState<MapViewStyle>(() => {
+    try { const v = localStorage.getItem('cre_map_view_style'); if (v === 'dark' || v === 'grey' || v === 'streets' || v === 'satellite') return v; } catch {}
+    return 'dark';
+  });
+  const setMapStyle = (v: MapViewStyle) => { _setMapStyle(v); try { localStorage.setItem('cre_map_view_style', v); } catch {} };
   // User-customizable map icon colors per status (persisted to localStorage)
   const [statusColors, setStatusColors] = useState<Record<string, string>>(() => {
     try {
@@ -1834,7 +1865,7 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
 
   // Column visibility
   const LEASE_COLUMNS = [
-    { key: 'tenant', label: 'Tenant' },
+    { key: 'tenant', label: 'School' },
     { key: 'address', label: 'Address' },
     { key: 'type', label: 'Type' },
     { key: 'campusType', label: 'Campus Type' },
@@ -2058,8 +2089,16 @@ function LeasesModule({ data, notes, onUpdate, onViewProfile, onMassUpload, onMa
             {showMap && (
               <div className="flex border border-border rounded-md overflow-hidden h-7">
                 <button
+                  onClick={() => setMapStyle('dark')}
+                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors', mapStyle === 'dark' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
+                  title="Tech dark-canvas map"
+                  data-testid="button-map-dark"
+                >
+                  <Zap className="w-3 h-3" />Tech
+                </button>
+                <button
                   onClick={() => setMapStyle('grey')}
-                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors', mapStyle === 'grey' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
+                  className={cn('px-2 text-[11px] flex items-center gap-1 transition-colors border-l border-border', mapStyle === 'grey' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground')}
                   title="Greyscale map"
                   data-testid="button-map-grey"
                 >
@@ -2714,9 +2753,9 @@ function InitiativesModule({ allLeases, notes, onUpdate, onViewProfile, onShareS
 
   // Column visibility
   const AI_COLUMNS = [
-    { key: 'tenant',        label: 'Tenant' },
+    { key: 'tenant',        label: 'School' },
     { key: 'address',       label: 'Address' },
-    { key: 'property',      label: 'Property' },
+    { key: 'property',      label: 'Campus' },
     { key: 'type',          label: 'Type' },
     { key: 'status',        label: 'Status' },
     { key: 'strategy',      label: 'Strategy' },
@@ -4119,18 +4158,21 @@ function RoadmapModule({ allLeases, notes, onViewProfile, manualDates, onSetManu
       {/* Lease expiration bar chart */}
       <div className="bg-card border border-border rounded-lg p-4">
         <h3 className="text-sm font-semibold mb-4">Lease Expiration Schedule — SF by Year</h3>
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={leaseExpirationByYear} barSize={36}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="year" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
-            <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}k`} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+        <ResponsiveContainer width="100%" height={340}>
+          <BarChart data={leaseExpirationByYear} barSize={52} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="2 4" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="year" tick={{ fontSize: 13, fontWeight: 600 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+            <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}k`} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
             <Tooltip
-              formatter={(v: any) => [`${(+v).toLocaleString()} SF`, 'Square Footage']}
-              contentStyle={{ backgroundColor:'hsl(var(--card))',border:'1px solid hsl(var(--border))',borderRadius:'6px',fontSize:'12px' }} />
-            <Bar dataKey="sqft" radius={[4,4,0,0]}>
-              {leaseExpirationByYear.map((entry, i) => (
-                <Cell key={i} fill={entry.year==='2025'||entry.year==='2024' ? '#EF4444' : '#3B82F6'} />
-              ))}
+              cursor={{ fill: 'rgba(57,139,228,0.08)' }}
+              formatter={(v: any) => [`${(+v).toLocaleString()} SF`, 'Expiring']}
+              contentStyle={{ backgroundColor:'#1D243D',border:'none',borderRadius:'8px',fontSize:'12px',color:'#FAF8F5' }}
+              labelStyle={{ color:'#86CFE0',fontWeight:700 }} itemStyle={{ color:'#FAF8F5' }} />
+            <Bar dataKey="sqft" radius={[8,8,0,0]}>
+              {leaseExpirationByYear.map((entry, i) => {
+                const yr = Number(entry.year); const now = new Date().getFullYear();
+                return <Cell key={i} fill={yr <= now ? '#D22238' : yr === now + 1 ? '#D28278' : '#398BE4'} />;
+              })}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -5450,8 +5492,8 @@ function fuzzyHeaderMatch(norm: string): keyof LeaseRecord | undefined {
 /** All mappable target fields shown in the field-mapping dropdowns */
 const MAPPABLE_FIELDS: { key: keyof LeaseRecord; label: string }[] = [
   { key: 'id', label: 'Record ID' },
-  { key: 'tenant', label: 'Tenant' },
-  { key: 'property', label: 'Property' },
+  { key: 'tenant', label: 'School' },
+  { key: 'property', label: 'Campus' },
   { key: 'address', label: 'Address' },
   { key: 'sqft', label: 'SF' },
   { key: 'rentPSF', label: 'Rent PSF' },
@@ -5597,7 +5639,7 @@ function AddPropertyModal({ existingIds, onAdd, onClose }: {
               <Input value={tenant} onChange={e => setTenant(e.target.value)} placeholder="e.g. Deloitte LLP" />
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Property Name *</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Campus *</label>
               <Input value={property} onChange={e => setProperty(e.target.value)} placeholder="e.g. One Peachtree Center" />
             </div>
           </div>
@@ -6958,6 +7000,98 @@ function PrintReportModal({ leases, notes, clientLogos, portfolioName, dashboard
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
+// ── Activity Report (in-app view, Dec 2026) ─────────────────────────────────
+function ActivityReportModule({ leases, notes, criticalItems, portfolioName, portfolioLogo, onViewProfile }: {
+  leases: LeaseRecord[];
+  notes: Record<number, LeaseNote[]>;
+  criticalItems: Record<number, string>;
+  portfolioName: string;
+  portfolioLogo?: string;
+  onViewProfile: (id: number) => void;
+}) {
+  const NAVY = '#1D243D', SKY = '#86CFE0', IVORY = '#FAF8F5';
+  const latestNote = (id: number) => (notes[id] ?? [])[0];
+  const fmtM = (n: number) => (n ? '$' + Math.round(n).toLocaleString('en-US') : '—');
+  const ai = leases.filter(l => (l.status === 'Active Initiative' || (l.tracks ?? []).includes('Active Initiative')) && l.strategy !== 'Project Management');
+  const pm = leases.filter(l => (l.status === 'Active Initiative' || l.status === 'Active Disposition' || (l.tracks ?? []).includes('Project Management')) && (l.strategy === 'Project Management' || (l.tracks ?? []).includes('Project Management')));
+  const dispo = leases.filter(l => l.status === 'Active Disposition');
+  const groups: { title: string; list: LeaseRecord[] }[] = [
+    { title: 'Active Initiatives', list: ai },
+    { title: 'Project Management', list: pm },
+    { title: 'Active Dispositions', list: dispo },
+  ].filter(g => g.list.length > 0);
+  const dateStr = new Date().toLocaleDateString('en-US');
+  return (
+    <div className="bg-white dark:bg-card border border-border rounded-lg overflow-hidden shadow-sm">
+      <div className="flex items-center justify-between gap-4 px-6 py-5" style={{ backgroundColor: NAVY }}>
+        <div className="min-w-0">
+          <img src="/transwestern-logo.png" alt="Transwestern" className="h-5 w-auto mb-2 opacity-90" />
+          <h2 className="text-white font-serif text-2xl leading-tight truncate">Activity Report ({dateStr})</h2>
+        </div>
+        {portfolioLogo && (
+          <div className="bg-white rounded-xl px-5 py-3 flex items-center justify-center shrink-0">
+            <img src={portfolioLogo} alt={portfolioName} className="h-10 w-auto max-w-[180px] object-contain" />
+          </div>
+        )}
+      </div>
+      {groups.map(g => (
+        <div key={g.title}>
+          <div className="px-4 pt-4 pb-1.5">
+            <p className="text-xs font-bold uppercase tracking-wider" style={{ color: NAVY }}>
+              {g.title} <span className="font-normal normal-case text-muted-foreground">— {g.list.length} location{g.list.length === 1 ? '' : 's'}</span>
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs" style={{ minWidth: 960 }}>
+              <thead>
+                <tr style={{ backgroundColor: SKY }}>
+                  {['#', 'School / Project', 'Market', 'RSF', 'Rent / Mo', 'Expiration', 'Strategy', 'Last Note', 'Critical Items'].map((h, i) => (
+                    <th key={h} className={cn('px-3 py-2 font-bold whitespace-nowrap', i >= 3 && i <= 5 ? 'text-center' : 'text-left')} style={{ color: NAVY }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {g.list.map((l, i) => {
+                  const n = latestNote(l.id);
+                  return (
+                    <tr key={l.id} onClick={() => onViewProfile(l.id)}
+                      className="cursor-pointer hover:bg-blue-50/60 dark:hover:bg-blue-950/30 align-top border-b border-border/50"
+                      style={i % 2 === 1 ? { backgroundColor: IVORY } : undefined}>
+                      <td className="px-3 py-2.5 font-bold tabular-nums" style={{ color: '#398BE4' }}>{i + 1}</td>
+                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{l.tenant}
+                        <div className="font-normal text-muted-foreground">{l.address || l.property}</div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{l.market || '—'}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{l.sqft ? l.sqft.toLocaleString('en-US') : '—'}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{fmtM(Number((l as any).baseRent) || 0)}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{l.leaseEnd ? fmtDateShort(l.leaseEnd) : '—'}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{l.strategy}</td>
+                      <td className="px-3 py-2.5" style={{ minWidth: 260 }}>
+                        {n ? (<>
+                          <span>{n.text.length > 220 ? n.text.slice(0, 217) + '…' : n.text}</span>
+                          <div className="italic text-muted-foreground mt-0.5">{n.author}, {fmtDateShort(n.date)}</div>
+                        </>) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-3 py-2.5" style={{ minWidth: 170 }}>{criticalItems[l.id] || ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      {groups.length === 0 && <p className="p-6 text-sm text-muted-foreground">No active initiatives, projects, or dispositions right now.</p>}
+      <div className="px-4 py-3 border-t border-border flex items-center justify-between mt-2">
+        <p className="text-[10px] text-muted-foreground">Transwestern | Activity Report | {portfolioName} — Confidential</p>
+        <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={() => window.dispatchEvent(new CustomEvent('cre:open-reports'))}>
+          <FileBarChart className="w-3.5 h-3.5" />Export via Reports
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Transwestern Reports Center ──────────────────────────────────────────────
 // Replaces the old Export button: standard TW-branded PowerPoint reports plus
 // user-defined custom reports (saved per portfolio for reuse) and Excel export.
@@ -6965,8 +7099,7 @@ function PrintReportModal({ leases, notes, clientLogos, portfolioName, dashboard
 export interface CustomReportDef { name: string; columns: string[] }
 
 const REPORT_FIELD_CATALOG: { key: string; label: string; w: number }[] = [
-  { key: 'logo', label: 'Logo', w: 0.95 },
-  { key: 'tenant', label: 'Property', w: 1.6 },
+  { key: 'tenant', label: 'School', w: 1.7 },
   { key: 'address', label: 'Address', w: 1.9 },
   { key: 'market', label: 'Market', w: 1.0 },
   { key: 'submarket', label: 'Submarket', w: 1.0 },
@@ -6989,7 +7122,7 @@ const REPORT_FIELD_CATALOG: { key: string; label: string; w: number }[] = [
   { key: 'lastNote', label: 'Last Note', w: 2.4 },
 ];
 
-function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onClose }: {
+function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onOpenPrint, onClose }: {
   leases: LeaseRecord[];
   notes: Record<number, LeaseNote[]>;
   criticalItems: Record<number, string>;
@@ -7000,6 +7133,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
   customReports: CustomReportDef[];
   onSaveCustomReport: (def: CustomReportDef) => void;
   onDeleteCustomReport: (name: string) => void;
+  onOpenPrint?: () => void;
   onClose: () => void;
 }) {
   const { leads: LEADS } = useLeads();
@@ -7015,7 +7149,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
   const lastNoteText = (id: number) => {
     const n = (notes[id] ?? [])[0];
     if (!n) return '';
-    const t = n.text.length > 170 ? n.text.slice(0, 167) + '…' : n.text;
+    const t = n.text.length > 260 ? n.text.slice(0, 257) + '…' : n.text;
     return `${t}  — ${n.author}, ${fmtDateShort(n.date)}`;
   };
   const cellValue = (l: LeaseRecord, key: string): string => {
@@ -7028,6 +7162,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
       case 'totalRent': return fmtMoney(l.totalRent);
       case 'lastNote': return lastNoteText(l.id);
       case 'criticalItems': return criticalItems[l.id] ?? '';
+      case 'baseRent': { const v = Number((l as any).baseRent); return v ? fmtMoney(v) : '—'; }
       case 'comment': return '';
       case 'stage': return l.stage || '—';
       default: return String((l as any)[key] ?? '');
@@ -7042,24 +7177,22 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     [{ key: 'num', label: '#', w: 0.42, align: 'center' as const }, ...cols];
 
   const AI_COLS = withNum([
-    { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
-    { key: 'tenant', label: 'Property', w: 1.6 },
+    { key: 'tenant', label: 'School', w: 1.7 },
+    { key: 'market', label: 'Market', w: 1.05 },
     { key: 'strategy', label: 'Strategy', w: 1.15 },
-    { key: 'stage', label: 'Stage', w: 1.35 },
-    { key: 'progress', label: 'Progress', w: 0.72, align: 'center' },
-    { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' },
-    { key: 'sqft', label: 'SF', w: 0.8, align: 'right' },
-    { key: 'lastNote', label: 'Last Note', w: 2.55 },
+    { key: 'stage', label: 'Stage', w: 1.25 },
+    { key: 'leaseEnd', label: 'Expiration', w: 0.95, align: 'center' },
+    { key: 'sqft', label: 'RSF', w: 0.8, align: 'right' },
+    { key: 'baseRent', label: 'Rent/Mo', w: 0.95, align: 'right' },
+    { key: 'lastNote', label: 'Last Note', w: 4.1 },
   ]);
   const PM_COLS = withNum([
-    { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
-    { key: 'tenant', label: 'Property', w: 1.55 },
+    { key: 'tenant', label: 'School', w: 1.7 },
     { key: 'stage', label: 'Stage', w: 1.3 },
-    { key: 'progress', label: 'Progress', w: 0.72, align: 'center' },
-    { key: 'sqft', label: 'SF', w: 0.78, align: 'right' },
+    { key: 'sqft', label: 'RSF', w: 0.8, align: 'right' },
     { key: 'clientLead', label: 'PM Contact', w: 1.0 },
-    { key: 'criticalItems', label: 'Critical Items', w: 1.85 },
-    { key: 'lastNote', label: 'Last Note', w: 2.2 },
+    { key: 'criticalItems', label: 'Critical Items', w: 2.6 },
+    { key: 'lastNote', label: 'Last Note', w: 4.55 },
   ]);
 
   const activeAI = () => leases.filter(l => (l.status === 'Active Initiative' || (l.tracks ?? []).includes('Active Initiative')) && l.strategy !== 'Project Management');
@@ -7071,13 +7204,12 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
 
   const completedLogSection = (entries: QBREntry[], title: string): GridSection => {
     const cols = withNum([
-      { key: 'logo', label: 'Logo', w: 0.95, align: 'center' },
-      { key: 'tenant', label: 'Property', w: 1.7 },
+      { key: 'tenant', label: 'School', w: 1.8 },
       { key: 'completedDate', label: 'Completed', w: 0.95, align: 'center' },
       { key: 'strategy', label: 'Strategy', w: 1.2 },
       { key: 'sqft', label: 'SF', w: 0.8, align: 'right' },
       { key: 'valueAdd', label: 'Value Add', w: 1.05, align: 'right' },
-      { key: 'summary', label: 'Summary', w: 4.4 },
+      { key: 'summary', label: 'Summary', w: 6.15 },
     ]);
     const rows = entries.map((e, i) => ({
       logo: clientLogos[e.tenant] || undefined,
@@ -7135,15 +7267,12 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
   }));
   const genByLead = (lead: string) => run('lead', () => {
     const cols = withNum([
-      { key: 'clientLead', label: 'Lead', w: 1.0 },
-      { key: 'logo', label: 'Logo', w: 0.95, align: 'center' as const },
-      { key: 'tenant', label: 'Property', w: 1.55 },
-      { key: 'strategy', label: 'Strategy', w: 1.1 },
+      { key: 'tenant', label: 'School', w: 1.8 },
+      { key: 'strategy', label: 'Strategy', w: 1.2 },
       { key: 'stage', label: 'Stage', w: 1.3 },
-      { key: 'progress', label: 'Progress', w: 0.72, align: 'center' as const },
-      { key: 'leaseEnd', label: 'Lease Exp', w: 0.92, align: 'center' as const },
-      { key: 'sqft', label: 'SF', w: 0.78, align: 'right' as const },
-      { key: 'lastNote', label: 'Last Note', w: 2.3 },
+      { key: 'leaseEnd', label: 'Expiration', w: 0.95, align: 'center' as const },
+      { key: 'sqft', label: 'RSF', w: 0.8, align: 'right' as const },
+      { key: 'lastNote', label: 'Last Note', w: 5.9 },
     ]);
     const list = leases.filter(l => l.clientLead === lead && l.status !== 'Archive');
     return generateTwReport({
@@ -7215,6 +7344,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     { id: 'weekly', name: 'Weekly Real Estate Report', desc: 'Cover · Active Initiatives · Project Management · Back cover', onGen: genWeekly },
     { id: 'yearend', name: 'Year End Portfolio Review', desc: 'Portfolio stats plus the full completed locations log', onGen: genYearEnd },
     { id: 'qbr', name: 'QBR Report (Previous Quarter)', desc: 'Quarterly review with stats, completed log, and improvement areas', onGen: genQBR },
+    { id: 'print', name: 'Portfolio Activity — Print / PDF', desc: 'Landscape print report; save as one PDF or per-section PDFs', onGen: () => { onClose(); onOpenPrint?.(); } },
   ];
 
   return (
@@ -7400,6 +7530,11 @@ export default function PortfolioTracker({
   const [clientLogos, setClientLogos] = useIDBSplitRecordState<string>(pk('cre_client_logos'), isSeedPortfolio ? INITIAL_CLIENT_LOGOS : {});
   const [printReportOpen, setPrintReportOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setReportsOpen(true);
+    window.addEventListener('cre:open-reports', open as EventListener);
+    return () => window.removeEventListener('cre:open-reports', open as EventListener);
+  }, []);
   // Saved custom report definitions — per portfolio, reusable forever.
   const [customReports, setCustomReports] = usePersistedState<CustomReportDef[]>(pk('cre_custom_reports'), []);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -7819,9 +7954,6 @@ export default function PortfolioTracker({
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setPrintReportOpen(true)}>
-          <Printer className="w-3.5 h-3.5" />Print Report
-        </Button>
       </div>
 
       {/* Module Tabs */}
@@ -7839,6 +7971,7 @@ export default function PortfolioTracker({
           </TabsTrigger>
           <TabsTrigger value="roadmap"     className="text-xs gap-1.5"><CalendarRange className="w-3.5 h-3.5" />Roadmap</TabsTrigger>
           <TabsTrigger value="qbr"         className="text-xs gap-1.5"><FileBarChart  className="w-3.5 h-3.5" />QBR Report</TabsTrigger>
+          <TabsTrigger value="activity"    className="text-xs gap-1.5"><ClipboardList className="w-3.5 h-3.5" />Activity Report</TabsTrigger>
         </TabsList>
 
         <TabsContent value="leases" className="mt-4">
@@ -7906,6 +8039,9 @@ export default function PortfolioTracker({
         <TabsContent value="qbr" className="mt-4">
           <QBRModule leases={leasesData} qbrEntries={qbrEntries} notes={notes} onAddQBREntry={addQBREntry} onUpdateQBREntry={updateQBREntry} onRemoveQBREntry={removeQBREntry} onViewProfile={setProfileId} readOnly={readOnly} />
         </TabsContent>
+        <TabsContent value="activity" className="mt-4">
+          <ActivityReportModule leases={leasesData} notes={notes} criticalItems={criticalItems} portfolioName={portfolioName} portfolioLogo={portfolioLogo || dashboardLogo || undefined} onViewProfile={setProfileId} />
+        </TabsContent>
       </Tabs>
 
       {/* Transwestern Reports Center */}
@@ -7921,6 +8057,7 @@ export default function PortfolioTracker({
           customReports={customReports}
           onSaveCustomReport={def => setCustomReports(prev => [...prev.filter(d => d.name !== def.name), def])}
           onDeleteCustomReport={name => setCustomReports(prev => prev.filter(d => d.name !== name))}
+          onOpenPrint={() => setPrintReportOpen(true)}
           onClose={() => setReportsOpen(false)}
         />
       )}

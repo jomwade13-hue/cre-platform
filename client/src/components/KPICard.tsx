@@ -30,8 +30,8 @@ export function KPICard({ label, value, delta, deltaLabel, icon, accent = 'blue'
     )}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">{label}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums truncate">{value}</p>
+          <p className="text-[13px] font-medium text-muted-foreground uppercase tracking-wide mb-1.5">{label}</p>
+          <p className="text-3xl font-bold text-foreground tabular-nums truncate leading-tight">{value}</p>
           {delta !== undefined && (
             <div className="flex items-center gap-1 mt-1.5">
               {isPos && <TrendingUp className="w-3 h-3 text-green-500" />}

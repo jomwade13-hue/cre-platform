@@ -9,7 +9,7 @@ import {
   Database, FileBarChart, CalendarRange,
   Activity, HardHat, Palette, Upload, X, ImageIcon, Check,
   Crown, Edit3, Eye, Shield
-} from 'lucide-react';
+, ClipboardList , Presentation } from 'lucide-react';
 import type { PortfolioRole } from '@/pages/ClientPortal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -92,6 +92,8 @@ const navConfig = [
       { label: 'Project Management',  icon: HardHat,       tab: 'pm' },
       { label: 'Roadmap',             icon: CalendarRange, tab: 'roadmap' },
       { label: 'QBR Report',          icon: FileBarChart,  tab: 'qbr' },
+      { label: 'Activity Report',     icon: ClipboardList, tab: 'activity' },
+      { label: 'Reports',             icon: Presentation,  tab: '__reports' },
     ]
   },
 
@@ -245,6 +247,7 @@ export function Sidebar({ collapsed, onCollapse, onBackToPortal, onLogout }: Sid
                               <button
                                 key={mod.tab}
                                 onClick={() => {
+                                  if (mod.tab === '__reports') { window.dispatchEvent(new CustomEvent('cre:open-reports')); return; }
                                   window.location.hash = mod.tab === 'leases' ? '#/' : `#/?tab=${mod.tab}`;
                                 }}
                                 className={cn(
