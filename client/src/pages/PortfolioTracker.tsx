@@ -39,7 +39,7 @@ import { usePersistedState } from '@/lib/usePersistedState';
 import { useIDBPersistedState, useIDBSplitRecordState } from '@/lib/useIDBPersistedState';
 import { compressImageFile } from '@/lib/imageUtils';
 import * as XLSX from 'xlsx';
-import { generateTwReport, type GridSection, type ReportColumn, type StatTile } from '@/lib/twReports';
+import { generateTwReport, generateYearInReview, type GridSection, type ReportColumn, type StatTile } from '@/lib/twReports';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
@@ -300,7 +300,7 @@ function QuickNoteCell({ lastNote, onAdd, readOnly, trackLabel }: {
     <div className="space-y-0.5">
       {lastNote ? (
         <>
-          <p className="text-xs leading-snug whitespace-normal break-words">{lastNote.text}</p>
+          <p className="text-xs leading-snug whitespace-normal break-words"><span className="font-semibold tabular-nums">{noteDatePrefix(lastNote.date)}</span>{lastNote.text}</p>
           <p className="text-[10px] text-muted-foreground">
             {lastNote.author} · {lastNote.date}
             {lastNote.track && (
@@ -7000,6 +7000,15 @@ function PrintReportModal({ leases, notes, clientLogos, portfolioName, dashboard
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
+/** "(12/30 - WED) - " date prefix used ahead of every last-note everywhere. */
+const noteDatePrefix = (d?: string): string => {
+  if (!d) return '';
+  const dt = new Date(String(d).includes('T') ? d : d + 'T00:00:00');
+  if (isNaN(dt.getTime())) return '';
+  const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][dt.getDay()];
+  return `(${dt.getMonth() + 1}/${dt.getDate()} - ${wd}) - `;
+};
+
 // ── Activity Report (in-app view, Dec 2026) ─────────────────────────────────
 function ActivityReportModule({ leases, notes, criticalItems, portfolioName, portfolioLogo, onViewProfile }: {
   leases: LeaseRecord[];
@@ -7011,7 +7020,6 @@ function ActivityReportModule({ leases, notes, criticalItems, portfolioName, por
 }) {
   const NAVY = '#1D243D', SKY = '#86CFE0', IVORY = '#FAF8F5';
   const latestNote = (id: number) => (notes[id] ?? [])[0];
-  const fmtM = (n: number) => (n ? '$' + Math.round(n).toLocaleString('en-US') : '—');
   const ai = leases.filter(l => (l.status === 'Active Initiative' || (l.tracks ?? []).includes('Active Initiative')) && l.strategy !== 'Project Management');
   const pm = leases.filter(l => (l.status === 'Active Initiative' || l.status === 'Active Disposition' || (l.tracks ?? []).includes('Project Management')) && (l.strategy === 'Project Management' || (l.tracks ?? []).includes('Project Management')));
   const dispo = leases.filter(l => l.status === 'Active Disposition');
@@ -7045,8 +7053,8 @@ function ActivityReportModule({ leases, notes, criticalItems, portfolioName, por
             <table className="w-full text-xs" style={{ minWidth: 960 }}>
               <thead>
                 <tr style={{ backgroundColor: SKY }}>
-                  {['#', 'School / Project', 'Market', 'RSF', 'Rent / Mo', 'Expiration', 'Strategy', 'Last Note', 'Critical Items'].map((h, i) => (
-                    <th key={h} className={cn('px-3 py-2 font-bold whitespace-nowrap', i >= 3 && i <= 5 ? 'text-center' : 'text-left')} style={{ color: NAVY }}>{h}</th>
+                  {['#', 'School / Project', 'Market', 'RSF', 'Expiration', 'Strategy', 'Last Note', 'Critical Items'].map((h, i) => (
+                    <th key={h} className={cn('px-3 py-2 font-bold whitespace-nowrap', i >= 3 && i <= 4 ? 'text-center' : 'text-left')} style={{ color: NAVY }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -7063,13 +7071,12 @@ function ActivityReportModule({ leases, notes, criticalItems, portfolioName, por
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{l.market || '—'}</td>
                       <td className="px-3 py-2.5 text-center tabular-nums">{l.sqft ? l.sqft.toLocaleString('en-US') : '—'}</td>
-                      <td className="px-3 py-2.5 text-center tabular-nums">{fmtM(Number((l as any).baseRent) || 0)}</td>
                       <td className="px-3 py-2.5 text-center tabular-nums">{l.leaseEnd ? fmtDateShort(l.leaseEnd) : '—'}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{l.strategy}</td>
                       <td className="px-3 py-2.5" style={{ minWidth: 260 }}>
                         {n ? (<>
-                          <span>{n.text.length > 220 ? n.text.slice(0, 217) + '…' : n.text}</span>
-                          <div className="italic text-muted-foreground mt-0.5">{n.author}, {fmtDateShort(n.date)}</div>
+                          <span><span className="font-semibold tabular-nums">{noteDatePrefix(n.date)}</span>{n.text.length > 220 ? n.text.slice(0, 217) + '…' : n.text}</span>
+                          <div className="italic text-muted-foreground mt-0.5">{n.author}</div>
                         </>) : <span className="text-muted-foreground">—</span>}
                       </td>
                       <td className="px-3 py-2.5" style={{ minWidth: 170 }}>{criticalItems[l.id] || ''}</td>
@@ -7122,12 +7129,13 @@ const REPORT_FIELD_CATALOG: { key: string; label: string; w: number }[] = [
   { key: 'lastNote', label: 'Last Note', w: 2.4 },
 ];
 
-function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onOpenPrint, onClose }: {
+function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, photos, portfolioName, portfolioLogo, customReports, onSaveCustomReport, onDeleteCustomReport, onOpenPrint, onClose }: {
   leases: LeaseRecord[];
   notes: Record<number, LeaseNote[]>;
   criticalItems: Record<number, string>;
   qbrEntries: QBREntry[];
   clientLogos: Record<string, string>;
+  photos?: Record<number, LeasePhoto[]>;
   portfolioName: string;
   portfolioLogo?: string;
   customReports: CustomReportDef[];
@@ -7150,7 +7158,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     const n = (notes[id] ?? [])[0];
     if (!n) return '';
     const t = n.text.length > 260 ? n.text.slice(0, 257) + '…' : n.text;
-    return `${t}  — ${n.author}, ${fmtDateShort(n.date)}`;
+    return `${noteDatePrefix(n.date)}${t}`;
   };
   const cellValue = (l: LeaseRecord, key: string): string => {
     switch (key) {
@@ -7183,8 +7191,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     { key: 'stage', label: 'Stage', w: 1.25 },
     { key: 'leaseEnd', label: 'Expiration', w: 0.95, align: 'center' },
     { key: 'sqft', label: 'RSF', w: 0.8, align: 'right' },
-    { key: 'baseRent', label: 'Rent/Mo', w: 0.95, align: 'right' },
-    { key: 'lastNote', label: 'Last Note', w: 4.1 },
+    { key: 'lastNote', label: 'Last Note', w: 5.05 },
   ]);
   const PM_COLS = withNum([
     { key: 'tenant', label: 'School', w: 1.7 },
@@ -7286,12 +7293,83 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     coverTitle: 'Weekly Real Estate Report', coverSubtitle: portfolioName, portfolioLogo,
     sections: [aiSection(), pmSection()],
   }));
-  const genYearEnd = () => run('yearend', () => generateTwReport({
-    fileName: `Year_End_Portfolio_Review_${today.getFullYear()}.pptx`,
-    coverTitle: 'Year End Portfolio Review', coverSubtitle: `${portfolioName} · ${today.getFullYear()}`, portfolioLogo,
-    stats: { title: 'Portfolio at a Glance', tiles: portfolioStats() },
-    sections: [completedLogSection([...qbrEntries].sort((a, b) => a.completedDate < b.completedDate ? -1 : 1), 'Completed Locations Log')],
-  }));
+  const genYearEnd = () => run('yearend', () => {
+    const yr = today.getFullYear();
+    const nonArchive = leases.filter(l => l.status !== 'Archive');
+    const entries = [...qbrEntries].filter(e => (e.qbrYear || new Date(e.completedDate).getFullYear()) === yr)
+      .sort((a, b) => (a.completedDate < b.completedDate ? -1 : 1));
+    const toNum = (v: unknown) => { const n = Number(v); return isFinite(n) ? n : NaN; };
+    const mapPoints = nonArchive
+      .map(l => ({ lat: toNum((l as any).lat), lng: toNum((l as any).lng) }))
+      .filter(pt => isFinite(pt.lat) && isFinite(pt.lng));
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    const horizon: { label: string; sf: number; count: number }[] = [];
+    for (let i = 0; i < 24; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+      horizon.push({ label: `${d.toLocaleDateString('en-US', { month: 'short' })} '${String(d.getFullYear()).slice(2)}`, sf: 0, count: 0 });
+    }
+    nonArchive.forEach(l => {
+      if (!l.leaseEnd) return;
+      const d = new Date(l.leaseEnd);
+      const idx = (d.getFullYear() - start.getFullYear()) * 12 + (d.getMonth() - start.getMonth());
+      if (idx >= 0 && idx < 24) { horizon[idx].sf += Number(l.sqft) || 0; horizon[idx].count++; }
+    });
+    const expIn = (y: number) => {
+      const list = nonArchive.filter(l => l.leaseEnd && new Date(l.leaseEnd).getFullYear() === y);
+      return { c: list.length, sf: list.reduce((s2, l) => s2 + (Number(l.sqft) || 0), 0) };
+    };
+    const e1 = expIn(yr + 1), e2 = expIn(yr + 2);
+    const photoFor = (id: number) => {
+      const ps = photos?.[id] ?? [];
+      const b = ps.find(ph => ph.category === 'building' && ph.url) ?? ps.find(ph => !!ph.url);
+      return b?.url || undefined;
+    };
+    const monetary = (e: QBREntry) => (e.valueAddItems ?? []).filter(v => v.category !== 'non-monetary').reduce((t, v) => t + (Number(v.amount) || 0), 0) || e.savings || 0;
+    const consideration = entries.reduce((s2, e) => s2 + monetary(e), 0);
+    return generateYearInReview({
+      year: yr, portfolioName, portfolioLogo,
+      mapPoints,
+      overviewStats: [
+        { label: 'Total Locations', value: String(nonArchive.length) },
+        { label: 'Total Size', value: `${nonArchive.reduce((s2, l) => s2 + (Number(l.sqft) || 0), 0).toLocaleString('en-US')} RSF` },
+        { label: 'Active Initiatives', value: String(activeAI().length) },
+        { label: 'Active Construction Projects', value: String(activePM().length) },
+        { label: 'Total Real Estate Spend', value: fmtMoney(nonArchive.reduce((s2, l) => s2 + (Number(l.totalRent) || 0), 0)) },
+      ],
+      horizon,
+      horizonStats: [
+        { label: `${yr + 1} Expirations`, value: `${e1.c} locations — ${e1.sf.toLocaleString('en-US')} RSF` },
+        { label: `${yr + 2} Expirations`, value: `${e2.c} locations — ${e2.sf.toLocaleString('en-US')} RSF` },
+        { label: 'Next 24-Month Total', value: `${horizon.reduce((s2, h) => s2 + h.count, 0)} locations — ${horizon.reduce((s2, h) => s2 + h.sf, 0).toLocaleString('en-US')} RSF` },
+      ],
+      initiatives: aiSection(),
+      results: {
+        stats: [
+          { label: 'Transactions Completed', value: String(entries.length) },
+          { label: 'Square Feet Leased', value: entries.reduce((s2, e) => s2 + (Number(e.sqft) || 0), 0).toLocaleString('en-US') },
+          { label: 'In Total Consideration', value: fmtMoney(consideration) },
+        ],
+        logos: entries.map(e => ({ name: e.tenant, logo: clientLogos[e.tenant] || undefined })),
+      },
+      spotlights: entries.map(e => {
+        const lease = leases.find(l => l.id === e.leaseId);
+        const nonMon = (e.valueAddItems ?? []).filter(v => v.category === 'non-monetary').map(v => v.label).join(', ');
+        return {
+          tenant: e.tenant,
+          logo: clientLogos[e.tenant] || undefined,
+          photo: photoFor(e.leaseId),
+          type: (lease as any)?.type || undefined,
+          size: e.sqft ? `${Number(e.sqft).toLocaleString('en-US')} SF` : (lease?.sqft ? `${lease.sqft.toLocaleString('en-US')} SF` : undefined),
+          strategy: e.strategy || lease?.strategy || undefined,
+          submarket: (lease as any)?.submarket || lease?.market || undefined,
+          summary: e.summary || undefined,
+          monetaryValueAdd: monetary(e) ? fmtMoney(monetary(e)) : undefined,
+          nonMonetaryValueAdd: nonMon || undefined,
+          services: (e.servicesProvided ?? []).join(', ') || undefined,
+        };
+      }),
+    });
+  });
   const genQBR = () => run('qbr', () => {
     const prevQ = Math.floor(today.getMonth() / 3); // 0..3, previous quarter index
     const qYear = prevQ === 0 ? today.getFullYear() - 1 : today.getFullYear();
@@ -7303,8 +7381,18 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
       fileName: `QBR_Report_Q${qNum}_${qYear}.pptx`,
       coverTitle: `QBR Report — Q${qNum} ${qYear}`, coverSubtitle: portfolioName, portfolioLogo,
       stats: { title: 'Portfolio at a Glance', tiles: portfolioStats() },
-      sections: [completedLogSection(entries, `Completed Locations — Q${qNum} ${qYear}`)],
-      bullets: { title: 'Areas of Improvement', items: ['', '', '', '', ''] },
+      bulletPagesPre: [
+        { title: 'Areas of Improvement', items: ['', '', '', '', ''] },
+        { title: 'Processes in Place', items: [
+          'Weekly Portfolio Calls — Review of all active real estate and construction projects with the client team.',
+          'Quarterly Finance Director Reports — Review of all active and upcoming projects with Finance Directors.',
+          'Consistent Financial Modeling — Financial analysis on every location for forecasting and reporting.',
+          'Construction Management — Master budgets, value engineering, and project management start to finish.',
+          'Decommission & Close-Out Checklist — A close-out checklist for local teams for proper close-out of services.',
+          'Lease Administration System — A comprehensive lease database tracking critical dates and financials.',
+        ] },
+      ],
+      sections: [completedLogSection(entries, `Completed Projects — Q${qNum} ${qYear}`)],
     });
   });
   const genCustom = (def: CustomReportDef) => run(`custom-${def.name}`, () => {
@@ -7342,7 +7430,7 @@ function ReportsModal({ leases, notes, criticalItems, qbrEntries, clientLogos, p
     { id: 'dispo', name: 'Active Dispositions Report', desc: 'All locations in Active Disposition status', onGen: genDispositions },
     { id: 'pm', name: 'Project Management Report', desc: 'Active PM projects with stage, contact, and critical items', onGen: genPM },
     { id: 'weekly', name: 'Weekly Real Estate Report', desc: 'Cover · Active Initiatives · Project Management · Back cover', onGen: genWeekly },
-    { id: 'yearend', name: 'Year End Portfolio Review', desc: 'Portfolio stats plus the full completed locations log', onGen: genYearEnd },
+    { id: 'yearend', name: 'Year In Review Report', desc: 'Elevated client-facing annual review — map, 24-month horizon, results, and spotlights', onGen: genYearEnd },
     { id: 'qbr', name: 'QBR Report (Previous Quarter)', desc: 'Quarterly review with stats, completed log, and improvement areas', onGen: genQBR },
     { id: 'print', name: 'Portfolio Activity — Print / PDF', desc: 'Landscape print report; save as one PDF or per-section PDFs', onGen: () => { onClose(); onOpenPrint?.(); } },
   ];
@@ -8052,6 +8140,7 @@ export default function PortfolioTracker({
           criticalItems={criticalItems}
           qbrEntries={qbrEntries}
           clientLogos={clientLogos}
+          photos={photos}
           portfolioName={portfolioName}
           portfolioLogo={portfolioLogo || dashboardLogo || undefined}
           customReports={customReports}
